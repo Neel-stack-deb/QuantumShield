@@ -14,6 +14,7 @@ from migration.planner import (
 )
 from tls.scanner import TLSScanner, parse_endpoint, write_report
 from exporter.cli import run_export
+from simulator.engine import simulate_from_report, write_simulation
 
 
 PQC_ALGORITHMS = {
@@ -81,6 +82,28 @@ def parse_args() -> argparse.Namespace:
         dest="export_type",
         choices=("cbom", "sarif", "all"),
         help="Export existing QuantumShield reports as CBOM, SARIF, or both.",
+    )
+
+    parser.add_argument(
+        "--simulate",
+        dest="simulate_index",
+        type=int,
+        metavar="INDEX",
+        help="Simulate migration for a finding from risk_report.json.",
+    )
+
+    parser.add_argument(
+        "--to",
+        dest="simulate_target",
+        choices=(
+            "ML-KEM-768",
+            "ML-DSA",
+            "SLH-DSA",
+            "AES-256",
+            "SHA-256",
+            "X25519 + ML-KEM",
+        ),
+        help="Proposed target algorithm for --simulate.",
     )
 
     return parser.parse_args()
@@ -498,27 +521,156 @@ def run_export_mode(args: argparse.Namespace) -> int:
 
     return 0
 
+def run_simulation(args: argparse.Namespace) -> int:
+    if args.simulate_index is None:
+        print(
+            "Error: --simulate requires a finding index.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.simulate_target is None:
+        print(
+            "Error: --simulate requires --to TARGET.",
+            file=sys.stderr,
+        )
+        return 2
+
+    risk_path = Path("output/risk_report.json")
+
+    if not risk_path.exists() or not risk_path.is_file():
+        print(
+            f"Error: risk report not found: {risk_path}",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        report = load_risk_report(risk_path)
+
+        result = simulate_from_report(
+            report,
+            args.simulate_index,
+            args.simulate_target,
+        )
+
+        output_path = (
+            args.json_path
+            or "output/migration_simulation.json"
+        )
+
+        write_simulation(result, output_path)
+
+    except (OSError, ValueError, IndexError) as exc:
+        print(
+            f"Error generating migration simulation: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    simulation = result["simulation"]
+
+    print("QuantumShield — Migration What-If")
+    print("─" * 56)
+    print()
+
+    print(
+        f"Asset:       "
+        f"{simulation['asset']['algorithm']} "
+        f"({simulation['asset']['file']}:"
+        f"{simulation['asset']['line']})"
+    )
+
+    print(f"Role:        {simulation['asset']['role']}")
+
+    print()
+    print("Current:")
+    print(
+        f"  Algorithm: {simulation['current']['algorithm']}"
+    )
+    print(
+        f"  Risk:      "
+        f"{simulation['current']['risk_score']}/100"
+    )
+    print(
+        f"  Severity:  "
+        f"{simulation['current']['severity']}"
+    )
+
+    print()
+    print("Proposed:")
+    print(
+        f"  Target:    "
+        f"{simulation['proposed']['display_target']}"
+    )
+    print(
+        f"  Risk:      "
+        f"{simulation['proposed']['risk_score']}/100"
+    )
+    print(
+        f"  Severity:  "
+        f"{simulation['proposed']['severity']}"
+    )
+
+    print()
+    print("Impact:")
+    print(
+        f"  Reduction: "
+        f"{simulation['impact']['risk_reduction_points']} points "
+        f"({simulation['impact']['risk_reduction_percent']}%)"
+    )
+    print(
+        f"  Severity:  "
+        f"{simulation['impact']['severity_change']}"
+    )
+
+    print()
+    print("Assumption:")
+    print(
+        "  Sensitivity, lifetime, and exposure remain unchanged."
+    )
+
+    print()
+    print(
+        "Note: This is a planning simulation, "
+        "not a proof of application compatibility."
+    )
+
+    print()
+    print(f"Simulation: {output_path}")
+
+    return 0
 
 def main() -> int:
     args = parse_args()
 
     active_modes = sum(
-        bool(value)
+        value is not None
         for value in (
             args.risk_path,
             args.recommend_path,
             args.tls_endpoint,
             args.export_type,
+            args.simulate_index,
         )
     )
 
     if active_modes > 1:
         print(
-            "Error: --risk, --recommend, --tls, and --export "
-            "cannot be used together.",
+            "Error: --risk, --recommend, --tls, --export, and --simulate cannot be used together.",
             file=sys.stderr,
         )
         return 2
+
+    if args.simulate_index is not None:
+        if args.target:
+            print(
+                "Error: do not provide a target directory together with --simulate.",
+                file=sys.stderr,
+            )
+            return 2
+
+        return run_simulation(args)
 
     if args.export_type:
         return run_export_mode(args)
