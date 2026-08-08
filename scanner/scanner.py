@@ -79,12 +79,19 @@ class CryptoScanner:
         for path in root.rglob("*"):
             if not path.is_file():
                 continue
-            if any(part in self.ignored_dirs for part in path.parts):
-                continue
-            if path.suffix.lower() not in self.extensions and path.name.lower() not in {"dockerfile"}:
-                continue
-            yield path
 
+            relative_parts = path.relative_to(root).parts
+
+            if any(part in self.ignored_dirs for part in relative_parts[:-1]):
+                continue
+
+            if (
+                path.suffix.lower() not in self.extensions
+                and path.name.lower() not in {"dockerfile"}
+            ):
+                continue
+
+            yield path
 
 def build_inventory(target: str, files_scanned: int, findings: list[Finding]) -> dict:
     return {
