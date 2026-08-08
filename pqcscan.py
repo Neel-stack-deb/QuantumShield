@@ -8,6 +8,7 @@ from pathlib import Path
 from scanner import CryptoScanner, build_inventory, save_inventory
 from risk.analyzer import analyze_inventory, load_inventory, write_risk_report
 from migration.planner import build_migration_plan, load_risk_report, write_migration_plan
+from tls.scanner import TLSScanner, parse_endpoint, write_report
 
 PQC_ALGORITHMS = {
     "ML-KEM",
@@ -48,6 +49,13 @@ def parse_args() -> argparse.Namespace:
         "--recommend",
         dest="recommend_path",
         help="Generate a migration plan from an existing Feature 02 risk report JSON.",
+    )
+
+    parser.add_argument(
+        "--tls",
+        dest="tls_endpoint",
+        metavar="HOST[:PORT]",
+        help="Scan a TLS endpoint and analyze its certificate.",
     )
 
     return parser.parse_args()
@@ -315,20 +323,113 @@ def run_recommendation(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_tls_scan(args: argparse.Namespace) -> int:
+    if not args.tls_endpoint:
+        print(
+            "Error: --tls requires a hostname or hostname:port.",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        endpoint = parse_endpoint(args.tls_endpoint)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    output_path = args.json_path or "output/tls_report.json"
+    scanner = TLSScanner(timeout=8.0)
+
+    try:
+        report = scanner.report(endpoint)
+        write_report(report, output_path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"Error generating TLS report: {exc}", file=sys.stderr)
+        return 2
+
+    finding = report.findings[0]
+    connection = finding["connection"]
+
+    print("QuantumShield — TLS Analysis")
+    print("─" * 56)
+    print()
+    print("Endpoint:")
+    print(f"  {endpoint.host}:{endpoint.port}")
+
+    if not connection["success"]:
+        print()
+        print("Status: FAILED")
+        print()
+        print("Reason:")
+        print(f"  {connection['error']}")
+        print()
+        print(f"TLS report: {output_path}")
+        return 1
+
+    certificate = finding["certificate"]
+
+    print()
+    print("Connection:")
+    print("  Status:      SUCCESS")
+    print(f"  TLS version: {connection.get('tls_version') or 'UNKNOWN'}")
+
+    print()
+    print("Certificate:")
+    print(f"  Subject:     {certificate.get('subject', 'UNKNOWN')}")
+    print(f"  Issuer:      {certificate.get('issuer', 'UNKNOWN')}")
+    print(
+        "  Public key:  "
+        f"{certificate.get('public_key_algorithm', 'UNKNOWN')}"
+        f"-{certificate.get('public_key_size', 'UNKNOWN')}"
+    )
+    print(f"  Signature:   {certificate.get('signature_algorithm', 'UNKNOWN')}")
+    print(f"  Valid until: {certificate.get('not_after', 'UNKNOWN')}")
+    print(f"  Remaining:   {certificate.get('days_until_expiry', 'UNKNOWN')} days")
+
+    print()
+    print("Quantum posture:")
+    print(f"  Status:      {finding['quantum']['status']}")
+    print(f"  Exposure:    {finding['exposure']['status']}")
+
+    print()
+    print("HNDL relevance:")
+    print(f"  {finding['assessment']['hndl_relevance']}")
+
+    print()
+    print("Recommendation:")
+    print(f"  {finding['recommendation']['target']}")
+    print(f"  {finding['recommendation']['rationale']}")
+
+    print()
+    print(f"TLS report: {output_path}")
+
+    return 0
+
+
 def main() -> int:
     args = parse_args()
 
     active_modes = sum(
         bool(value)
-        for value in (args.risk_path, args.recommend_path)
+        for value in (args.risk_path, args.recommend_path, args.tls_endpoint)
     )
 
     if active_modes > 1:
         print(
-            "Error: --risk and --recommend cannot be used together.",
+            "Error: --risk, --recommend, and --tls cannot be used together.",
             file=sys.stderr,
         )
         return 2
+
+    if args.tls_endpoint:
+        if args.target:
+            print(
+                "Error: do not provide a target directory together with --tls.",
+                file=sys.stderr,
+            )
+            return 2
+
+        return run_tls_scan(args)
 
     if args.risk_path:
         if args.target:
