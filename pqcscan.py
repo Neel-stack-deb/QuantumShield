@@ -7,8 +7,14 @@ from pathlib import Path
 
 from scanner import CryptoScanner, build_inventory, save_inventory
 from risk.analyzer import analyze_inventory, load_inventory, write_risk_report
-from migration.planner import build_migration_plan, load_risk_report, write_migration_plan
+from migration.planner import (
+    build_migration_plan,
+    load_risk_report,
+    write_migration_plan,
+)
 from tls.scanner import TLSScanner, parse_endpoint, write_report
+from exporter.cli import run_export
+
 
 PQC_ALGORITHMS = {
     "ML-KEM",
@@ -24,13 +30,19 @@ PQC_ALGORITHMS = {
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="QuantumShield — cryptographic discovery, quantum risk assessment, and PQC migration planning."
+        description=(
+            "QuantumShield — cryptographic discovery, quantum risk "
+            "assessment, and PQC migration planning."
+        )
     )
 
     parser.add_argument(
         "target",
         nargs="?",
-        help="Target project directory to scan. Not required with --risk or --recommend.",
+        help=(
+            "Target project directory to scan. "
+            "Not required with --risk, --recommend, --tls, or --export."
+        ),
     )
 
     parser.add_argument(
@@ -42,13 +54,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--risk",
         dest="risk_path",
-        help="Analyze an existing Feature 01 inventory JSON instead of scanning source code.",
+        help=(
+            "Analyze an existing Feature 01 inventory JSON "
+            "instead of scanning source code."
+        ),
     )
 
     parser.add_argument(
         "--recommend",
         dest="recommend_path",
-        help="Generate a migration plan from an existing Feature 02 risk report JSON.",
+        help=(
+            "Generate a migration plan from an existing "
+            "Feature 02 risk report JSON."
+        ),
     )
 
     parser.add_argument(
@@ -56,6 +74,13 @@ def parse_args() -> argparse.Namespace:
         dest="tls_endpoint",
         metavar="HOST[:PORT]",
         help="Scan a TLS endpoint and analyze its certificate.",
+    )
+
+    parser.add_argument(
+        "--export",
+        dest="export_type",
+        choices=("cbom", "sarif", "all"),
+        help="Export existing QuantumShield reports as CBOM, SARIF, or both.",
     )
 
     return parser.parse_args()
@@ -344,7 +369,10 @@ def run_tls_scan(args: argparse.Namespace) -> int:
         report = scanner.report(endpoint)
         write_report(report, output_path)
     except (OSError, ValueError, RuntimeError) as exc:
-        print(f"Error generating TLS report: {exc}", file=sys.stderr)
+        print(
+            f"Error generating TLS report: {exc}",
+            file=sys.stderr,
+        )
         return 2
 
     finding = report.findings[0]
@@ -377,14 +405,38 @@ def run_tls_scan(args: argparse.Namespace) -> int:
     print("Certificate:")
     print(f"  Subject:     {certificate.get('subject', 'UNKNOWN')}")
     print(f"  Issuer:      {certificate.get('issuer', 'UNKNOWN')}")
-    print(
-        "  Public key:  "
-        f"{certificate.get('public_key_algorithm', 'UNKNOWN')}"
-        f"-{certificate.get('public_key_size', 'UNKNOWN')}"
+
+    public_key_algorithm = certificate.get(
+        "public_key_algorithm",
+        "UNKNOWN",
     )
-    print(f"  Signature:   {certificate.get('signature_algorithm', 'UNKNOWN')}")
-    print(f"  Valid until: {certificate.get('not_after', 'UNKNOWN')}")
-    print(f"  Remaining:   {certificate.get('days_until_expiry', 'UNKNOWN')} days")
+    public_key_size = certificate.get(
+        "public_key_size",
+        "UNKNOWN",
+    )
+
+    if public_key_algorithm == "EC":
+        public_key_display = f"ECDSA / P-{public_key_size}"
+    elif public_key_algorithm == "RSA":
+        public_key_display = f"RSA-{public_key_size}"
+    else:
+        public_key_display = (
+            f"{public_key_algorithm}-{public_key_size}"
+        )
+
+    print(f"  Public key:  {public_key_display}")
+    print(
+        f"  Signature:   "
+        f"{certificate.get('signature_algorithm', 'UNKNOWN')}"
+    )
+    print(
+        f"  Valid until: "
+        f"{certificate.get('not_after', 'UNKNOWN')}"
+    )
+    print(
+        f"  Remaining:   "
+        f"{certificate.get('days_until_expiry', 'UNKNOWN')} days"
+    )
 
     print()
     print("Quantum posture:")
@@ -406,29 +458,72 @@ def run_tls_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_export_mode(args: argparse.Namespace) -> int:
+    if not args.export_type:
+        print(
+            "Error: --export requires cbom, sarif, or all.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.target:
+        print(
+            "Error: do not provide a target directory together with --export.",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        outputs = run_export(
+            args.export_type,
+            inventory_path="output/inventory.json",
+            risk_path="output/risk_report.json",
+            migration_path="output/migration_plan.json",
+            tls_path="output/tls_report.json",
+            output_path=args.json_path,
+        )
+    except (OSError, ValueError) as exc:
+        print(
+            f"Error generating export: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    print("QuantumShield — Export")
+    print("─" * 56)
+    print()
+
+    for output in outputs:
+        print(f"Created: {output}")
+
+    return 0
+
+
 def main() -> int:
     args = parse_args()
 
     active_modes = sum(
         bool(value)
-        for value in (args.risk_path, args.recommend_path, args.tls_endpoint)
+        for value in (
+            args.risk_path,
+            args.recommend_path,
+            args.tls_endpoint,
+            args.export_type,
+        )
     )
 
     if active_modes > 1:
         print(
-            "Error: --risk, --recommend, and --tls cannot be used together.",
+            "Error: --risk, --recommend, --tls, and --export "
+            "cannot be used together.",
             file=sys.stderr,
         )
         return 2
 
-    if args.tls_endpoint:
-        if args.target:
-            print(
-                "Error: do not provide a target directory together with --tls.",
-                file=sys.stderr,
-            )
-            return 2
+    if args.export_type:
+        return run_export_mode(args)
 
+    if args.tls_endpoint:
         return run_tls_scan(args)
 
     if args.risk_path:
