@@ -15,6 +15,11 @@ from migration.planner import (
 from tls.scanner import TLSScanner, parse_endpoint, write_report
 from exporter.cli import run_export
 from simulator.engine import simulate_from_report, write_simulation
+from github_source.repository import (
+    GitHubRepositoryError,
+    clone_public_repository,
+    is_github_repository_url,
+)
 
 
 PQC_ALGORITHMS = {
@@ -105,7 +110,12 @@ def parse_args() -> argparse.Namespace:
         ),
         help="Proposed target algorithm for --simulate.",
     )
-
+    parser.add_argument(
+        "--github",
+        dest="github_url",
+        metavar="URL",
+        help="Scan a public GitHub repository URL.",
+    )
     return parser.parse_args()
 
 
@@ -641,6 +651,89 @@ def run_simulation(args: argparse.Namespace) -> int:
 
     return 0
 
+def run_github_scan(args: argparse.Namespace) -> int:
+    if not args.github_url:
+        print(
+            "Error: --github requires a repository URL.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not is_github_repository_url(args.github_url):
+        print(
+            "Error: only public HTTPS GitHub repository URLs are supported.",
+            file=sys.stderr,
+        )
+        return 2
+
+    temporary_directory = None
+
+    try:
+        repository_path, temporary_directory = clone_public_repository(
+            args.github_url
+        )
+
+        scanner = CryptoScanner()
+
+        files_scanned, findings = scanner.scan(
+            repository_path
+        )
+
+        inventory = build_inventory(
+            args.github_url,
+            files_scanned,
+            findings,
+        )
+
+        print("QuantumShield — GitHub Repository Scan")
+        print("─" * 56)
+        print(f"Repository: {args.github_url}")
+        print()
+        print(f"Files scanned: {files_scanned}")
+        print(f"Crypto assets found: {len(findings)}")
+
+        counts = Counter(
+            finding.algorithm
+            for finding in findings
+        )
+
+        if counts:
+            print()
+
+            for algorithm, count in counts.most_common():
+                print(f"{algorithm:<20} {count}")
+
+        if args.json_path:
+            save_inventory(
+                args.json_path,
+                inventory,
+            )
+
+            print()
+            print(
+                f"JSON inventory: {args.json_path}"
+            )
+
+        return 0
+
+    except GitHubRepositoryError as exc:
+        print(
+            f"Error: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    except OSError as exc:
+        print(
+            f"Error scanning repository: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    finally:
+        if temporary_directory is not None:
+            temporary_directory.cleanup()
+
 def main() -> int:
     args = parse_args()
 
@@ -652,6 +745,7 @@ def main() -> int:
             args.tls_endpoint,
             args.export_type,
             args.simulate_index,
+            args.github_url,
         )
     )
 
@@ -697,6 +791,17 @@ def main() -> int:
             return 2
 
         return run_recommendation(args)
+
+    if args.github_url:
+        if args.target:
+            print(
+                "Error: do not provide a target directory "
+                "together with --github.",
+                file=sys.stderr,
+            )
+            return 2
+
+        return run_github_scan(args)
 
     # Feature 01 mode:
     # Scan the target project and optionally save inventory JSON.
