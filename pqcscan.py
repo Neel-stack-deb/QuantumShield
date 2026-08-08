@@ -142,6 +142,7 @@ def run_risk_analysis(args: argparse.Namespace) -> int:
         return 2
 
     output_path = args.json_path or "output/risk_report.json"
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     try:
         findings = load_inventory(inventory_path)
