@@ -441,8 +441,8 @@ def _scan_github_repository(repository_url: str, inventory_path: str) -> None:
 
 with st.sidebar:
     st.markdown("<div class='section-label'>QuantumShield</div>", unsafe_allow_html=True)
-    st.markdown("<div class='section-h2'>Feature 04 Dashboard</div>", unsafe_allow_html=True)
-    st.caption("Read-only visualization over the JSON artifacts produced by Features 01-03.")
+    st.markdown("<div class='section-h2'>PQC Readiness</div>", unsafe_allow_html=True)
+    st.caption("Continuous visibility into your post-quantum cryptographic posture.")
     source_mode = st.radio(
         "Source",
         ["Local Project", "GitHub Repository"],
@@ -458,17 +458,27 @@ with st.sidebar:
         )
         scan_github = st.button("Scan GitHub Repository", use_container_width=True)
         st.divider()
-        st.caption("CI/CD")
+        st.caption("CI/CD Integration")
+
         ci_status = st.session_state.get("qs_dashboard_ci_status", "NOT INSTALLED")
         workflow_label = "INSTALLED ✓" if ci_status == "INSTALLED" else "NOT INSTALLED"
+
         st.write(f"QuantumShield workflow: {workflow_label}")
+
+        if ci_status == "INSTALLED":
+            st.caption("Pull requests can be scanned automatically and SARIF findings uploaded to GitHub Code Scanning.")
+        else:
+            st.caption("Install the workflow to scan repositories automatically through GitHub Actions.")
         if ci_status == "INSTALLED":
             st.caption("Workflow: .github/workflows/quantumshield.yml")
         github_token = st.text_input(
-            "GitHub Token",
+            "GitHub Personal Access Token",
             type="password",
+            help="Used only to install the QuantumShield workflow into the selected repository.",
             key="qs_dashboard_github_token",
         )
+
+        st.caption("Used only for workflow installation.")
         install_ci = st.button("Install QuantumShield CI/CD", use_container_width=True, key="qs_dashboard_install_ci")
         if install_ci:
             if not github_token:
@@ -567,11 +577,11 @@ st.markdown(
       <p>Discover cryptographic exposure. Quantify quantum risk. Plan the migration.</p>
       <div class="hero-meta">
         <span class="chip success">Artifacts loaded</span>
-        <span class="chip info">Feature 01 inventory</span>
-        <span class="chip info">Feature 02 risk report</span>
-        <span class="chip info">Feature 03 migration plan</span>
+        <span class="chip info">Cryptographic inventory</span>
+        <span class="chip info">Quantum risk assessment</span>
+        <span class="chip info">Migration planning</span>
                 <span class="chip info">Source: {_source_display()}</span>
-        <span class="chip warn">Read-only dashboard</span>
+        <span class="chip warn">Assessment dashboard</span>
       </div>
     </div>
     """,
@@ -580,7 +590,12 @@ st.markdown(
 
 overview_cols = st.columns([1.2, 1, 1, 1, 1, 1])
 overview_cards = [
-    _stat_card("PQC readiness", f"{_display_score(readiness_score)}/100", readiness_label, accent=True),
+    _stat_card(
+        "PQC readiness",
+        f"{_display_score(readiness_score)}/100",
+        f"{readiness_label} · Strong baseline — migration still required",
+        accent=True,
+    ),
     _stat_card("Crypto assets", str(counts["total"]), "Inventory findings loaded"),
     _stat_card("Quantum safe", str(counts["quantum_safe"]), "Feature 02 assessment"),
     _stat_card("Classical / vulnerable", str(counts["classical_vulnerable"]), "Needs migration attention"),
@@ -598,7 +613,10 @@ if readiness_score is not None:
         <div class="summary-card accent">
           <div class="stat-label">Readiness posture</div>
           <div class="stat-value small">{_display_score(readiness_score)}/100</div>
-          <div class="stat-note">Higher is better. This score is read directly from the Feature 02 artifact.</div>
+          <div class="stat-note">
+                Higher is better. The score reflects the weighted assessment across detected cryptographic assets.
+                Migration is still required for classical vulnerable mechanisms.
+          </div>
           <div class="progress-track"><div class="progress-fill" style="width: {readiness_value:.1f}%;"></div></div>
         </div>
         """,
@@ -725,7 +743,7 @@ else:
     st.info("No risk findings available.")
 
 st.markdown(
-    "<div class='section-label'>Simulate</div><div class='section-h2'>Migration What-If Simulator</div><div class='section-lead'>Uses the loaded Feature 02 risk report and the simulator engine to model a planned migration without rescanning code or recomputing risk.</div>",
+    "<div class='section-label'>Simulate</div><div class='section-h2'>Migration What-If</div><div class='section-lead'>Model the expected risk impact of replacing a cryptographic mechanism before making production changes.</div>",
     unsafe_allow_html=True,
 )
 
@@ -890,7 +908,7 @@ else:
                     {_key_value('Role', _simulation_role_label(selected_role) if selected_role else 'Not specified')}
                   </div>
                   <div style="margin-top:0.9rem;" class="stat-note">Sensitivity, lifetime, and exposure remain unchanged.</div>
-                  <div class="stat-note">This is a planning simulation, not a proof of application compatibility.</div>
+                  <div class="stat-note">Planning estimate only. Validate protocol compatibility, interoperability, performance, and key lifecycle requirements before production migration.</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -1028,7 +1046,7 @@ else:
     st.info("No migration recommendations available.")
 
 st.markdown(
-    "<div class='section-label'>Roadmap</div><div class='section-h2'>Migration roadmap</div><div class='section-lead'>The roadmap keeps the project narrative readable for judges without inventing new phases.</div>",
+    "<div class='section-label'>Roadmap</div><div class='section-h2'>PQC Migration Roadmap</div><div class='section-lead'>A phased path from cryptographic discovery to continuous post-quantum agility.</div>",
     unsafe_allow_html=True,
 )
 
@@ -1076,9 +1094,9 @@ else:
 st.markdown(
     """
     <div class="footer-note">
-      <strong>QuantumShield</strong> - Post-Quantum Readiness Assessment<br/>
-      Migration recommendations are planning guidance based on detected context and risk factors. Validate protocol,
-      certificate, interoperability, and key-lifecycle requirements before production changes.
+        <strong>QuantumShield</strong> - Post-Quantum Readiness Assessment<br/>
+        Recommendations are planning guidance based on detected cryptographic context and risk factors.
+        Validate protocol, certificate, interoperability, and key-lifecycle requirements before production changes.
     </div>
     """,
     unsafe_allow_html=True,
