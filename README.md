@@ -1,83 +1,111 @@
 # QuantumShield
 
-### Post-Quantum Cryptography Readiness & Migration Intelligence
+**Post-Quantum Cryptography Readiness & Migration Intelligence**
 
-> **Discover cryptography. Quantify quantum risk. Prioritize migration.**
+QuantumShield is a developer-focused security tool that discovers
+cryptographic assets in a codebase, evaluates post-quantum risk,
+prioritizes migration work, and provides an interactive readiness
+dashboard.
 
-QuantumShield is a developer-focused security tool that turns cryptographic discovery into an explainable post-quantum migration workflow.
+> **You cannot migrate cryptography you cannot see.**
 
-```text
-Source Code
-    |
-    v
-[01 DISCOVER]  --> inventory.json
-    |
-    v
-[02 ASSESS]   --> risk_report.json
-    |
-    v
-[03 PRIORITIZE] --> migration_plan.json
-    |
-    v
-[04 VISUALIZE] --> Streamlit Dashboard
+## Live Demo
+
+**Deployed Streamlit application:**\
+https://quantum-shield.streamlit.app/
+
+**Source repository:**\
+https://github.com/Neel-stack-deb/QuantumShield
+
+## What QuantumShield Does
+
+``` text
+Source Code / GitHub Repository
+            |
+            v
+   Cryptographic Discovery
+            |
+            v
+      Crypto Inventory
+            |
+            v
+     Quantum Risk Model
+            |
+            v
+   Migration Prioritization
+            |
+            v
+    PQC Recommendations
+            |
+            v
+     Dashboard + CI/CD
 ```
 
-## The Problem
+### Core capabilities
 
-Post-quantum migration is not simply a matter of finding RSA or ECC.
+-   **Cryptographic inventory** --- detects classical and post-quantum
+    algorithms with file, line, context, category, and detection method.
+-   **Quantum risk assessment** --- evaluates algorithm risk,
+    sensitivity, confidentiality lifetime, and exposure; produces
+    transparent 0--100 risk scores and severity.
+-   **Migration planning** --- prioritizes findings and provides
+    migration targets, rationale, confidence, recommended actions, and a
+    phased roadmap.
+-   **Migration What-If Simulator** --- models expected risk impact
+    before a planned cryptographic replacement.
+-   **GitHub repository scanning** --- scans public HTTPS repositories
+    using the same downstream pipeline as local scans.
+-   **CBOM + SARIF** --- exports cryptographic inventory and SARIF
+    findings for GitHub Code Scanning.
+-   **GitHub Actions CI/CD** --- installs an opt-in QuantumShield
+    workflow that runs the analysis automatically and uploads SARIF.
+-   **Streamlit dashboard** --- visualizes inventory, risk,
+    explainability, migration priorities, simulation results,
+    recommendations, and roadmap.
 
-Teams need to know:
+## Supported Cryptographic Detection
 
-1. **What cryptography exists?**
-2. **Which assets matter most?**
-3. **What should be migrated first?**
-4. **What should engineers actually do?**
+### Classical asymmetric
 
-QuantumShield connects those questions into one workflow.
+-   RSA
+-   ECDSA
+-   ECDH
+-   ECC / P-256 family
+-   X25519
 
----
+### Hashes
 
-## Core Capabilities
+-   MD5
+-   SHA-1
+-   SHA-256
+-   SHA-384
+-   SHA-512
 
-### 01 — Cryptographic Discovery
+### Symmetric
 
-QuantumShield recursively scans a project and identifies cryptographic usage.
+-   AES
+-   AES-128
+-   AES-256
+-   ChaCha20 / ChaCha20-Poly1305
 
-Supported families include:
+### Post-quantum / hybrid
 
-- RSA and common key sizes
-- ECDSA / ECDH / ECC
-- P-256 / P-384 / P-521
-- X25519
-- MD5 / SHA-1 / SHA-2 family
-- AES / ChaCha20 indicators
-- ML-KEM / Kyber
-- ML-DSA / Dilithium
-- SLH-DSA / SPHINCS+
-- X25519 + ML-KEM hybrid usage
+-   ML-KEM
+-   ML-KEM-512 / 768 / 1024
+-   Kyber variants
+-   ML-DSA
+-   Dilithium
+-   SLH-DSA
+-   SPHINCS+
+-   X25519 + ML-KEM hybrid indicators
 
-A discovery finding preserves engineering context:
+## Risk Model
 
-```json
-{
-  "algorithm": "RSA-2048",
-  "category": "asymmetric",
-  "file": "auth.py",
-  "line": 4,
-  "context": "key = RSA.generate(2048)",
-  "detection_method": "regex"
-}
-```
+QuantumShield does not claim that its score is a formal security
+certification. The risk score is a transparent project-defined
+prioritization heuristic:
 
-The discovery layer does **not** calculate risk or migration recommendations.
-
----
-
-### 02 — Explainable Quantum Risk Assessment
-
-The inventory is consumed by a deterministic risk engine.
-
-```text
+``` text
 Algorithm Risk
       +
 Sensitivity
@@ -87,506 +115,293 @@ Confidentiality Lifetime
 Exposure
       |
       v
-Transparent Risk Model
+Normalized Risk Score (0–100)
       |
       v
-0–100 Risk Score
+Severity
+```
+
+The dashboard exposes the contributing factors so users can understand
+why an asset received its score.
+
+## CLI Usage
+
+### Local scan
+
+``` powershell
+python pqcscan.py ./sample-project
+```
+
+### Export inventory
+
+``` powershell
+python pqcscan.py ./sample-project --json output/inventory.json
+```
+
+### Run the complete pipeline
+
+``` powershell
+python pqcscan.py ./sample-project --export all
+```
+
+### Scan a public GitHub repository
+
+``` powershell
+python pqcscan.py --github https://github.com/OWNER/REPOSITORY
+```
+
+### Scan with exclusions
+
+``` powershell
+python pqcscan.py --github https://github.com/OWNER/REPOSITORY --exclude tests
+```
+
+### Install QuantumShield CI/CD
+
+PowerShell:
+
+``` powershell
+$env:GITHUB_TOKEN="github_pat_..."
+python pqcscan.py --github https://github.com/OWNER/REPOSITORY --install-ci
+```
+
+The token is used for repository workflow installation. Normal GitHub
+scanning remains read-only.
+
+## GitHub Actions
+
+After installation, the target repository receives:
+
+``` text
+.github/
+└── workflows/
+    └── quantumshield.yml
+```
+
+The workflow:
+
+1.  Checks out the target repository.
+2.  Sets up Python.
+3.  Installs dependencies.
+4.  Runs QuantumShield discovery.
+5.  Generates the risk assessment.
+6.  Generates migration recommendations.
+7.  Generates CBOM and SARIF.
+8.  Uploads SARIF to GitHub Code Scanning.
+9.  Exposes generated artifacts for inspection.
+
+## Dashboard
+
+**Live:** https://quantum-shield.streamlit.app/
+
+The dashboard contains:
+
+-   **Discover** --- cryptographic inventory.
+-   **Assess** --- risk distribution, severity, quantum-safe status, and
+    explainability.
+-   **Simulate** --- current-vs-proposed migration risk comparison.
+-   **Prioritize** --- Immediate / High / Planned / Low migration
+    buckets.
+-   **Migrate** --- targets, roles, confidence, rationale, and actions.
+-   **Roadmap** --- Discover → Prepare → Transition → Retire →
+    Continuous Agility.
+
+## Output Artifacts
+
+``` text
+output/
+├── inventory.json
+├── risk_report.json
+├── migration_plan.json
+├── cbom.json
+└── results.sarif
+```
+
+-   `inventory.json` --- discovered cryptographic assets.
+-   `risk_report.json` --- risk factors, scores, severity, explanations,
+    and readiness.
+-   `migration_plan.json` --- prioritized recommendations and roadmap
+    information.
+-   `cbom.json` --- cryptographic bill-of-materials style output.
+-   `results.sarif` --- GitHub Code Scanning-compatible results.
+
+## Architecture
+
+``` text
+Feature 01
+Crypto Discovery
       |
       v
-Severity + PQC Readiness
-```
-
-The model considers:
-
-- algorithm quantum risk
-- data sensitivity
-- confidentiality lifetime
-- exposure
-
-This is especially relevant to **Harvest Now, Decrypt Later (HNDL)** scenarios.
-
-> The numerical score is a project-defined prioritization heuristic, not an official NIST security rating or certification.
-
-Output:
-
-```text
-output/risk_report.json
-```
-
----
-
-### 03 — Role-Aware Migration Planning
-
-Risk alone does not tell an engineer what to do.
-
-QuantumShield maps findings to migration guidance using:
-
-- algorithm
-- detected context
-- inferred cryptographic role
-- risk
-- confidence
-
-Recommendations can include:
-
-```text
-Priority
-Target
-Migration type
-Role
-Confidence
-Rationale
-Recommended actions
-Role evidence
-```
-
-Example:
-
-```text
-RSA-2048
-auth.py:4
-
-Priority:   PLANNED
-Role:       ambiguous_public_key
-Confidence: MEDIUM
-
-Target:
-Role-dependent PQC / hybrid transition
-```
-
-When the cryptographic role is ambiguous, QuantumShield exposes that uncertainty instead of pretending to know.
-
-Output:
-
-```text
-output/migration_plan.json
-```
-
----
-
-### 04 — Migration Roadmap
-
-Recommendations are organized into:
-
-```text
-DISCOVER
-   |
-PREPARE
-   |
-TRANSITION
-   |
-RETIRE
-   |
-CONTINUOUS AGILITY
-```
-
-This turns a list of crypto findings into an engineering migration narrative.
-
----
-
-### 05 — Security Dashboard
-
-Feature 04 provides a Streamlit visualization layer over:
-
-```text
 inventory.json
+      |
+      v
+Feature 02
+Quantum Risk Assessment
+      |
+      v
 risk_report.json
+      |
+      v
+Feature 03
+Migration Recommendation
+      |
+      v
 migration_plan.json
+      |
+      +------------------+
+      |                  |
+      v                  v
+Feature 04 Dashboard   CBOM / SARIF
+      |
+      v
+Visualization + Simulator
 ```
 
-The dashboard includes:
+The dashboard consumes the generated JSON artifacts rather than
+independently rescanning source code or recomputing risk.
 
-- executive PQC readiness overview
-- crypto inventory
-- risk distribution
-- highest-risk assets
-- migration priorities
-- detailed recommendations
-- migration roadmap
+## Project Structure
 
-The dashboard is intentionally **read-only** with respect to the analysis pipeline. It does not rescan source code or recalculate risk.
-
----
-
-# Architecture
-
-```text
-┌────────────────────┐
-│    Target Project  │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ Feature 01         │
-│ Crypto Discovery   │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ inventory.json     │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ Feature 02         │
-│ Risk Assessment    │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ risk_report.json   │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ Feature 03         │
-│ Migration Planner  │
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ migration_plan.json│
-└─────────┬──────────┘
-          |
-          v
-┌────────────────────┐
-│ Feature 04         │
-│ Streamlit Dashboard│
-└────────────────────┘
-```
-
-### Separation of concerns
-
-- **Discovery** finds cryptography.
-- **Risk** explains priority.
-- **Migration** explains action.
-- **Dashboard** explains the complete story.
-
-The dashboard does not become a second analysis engine.
-
----
-
-# Project Structure
-
-```text
+``` text
 QuantumShield/
 ├── pqcscan.py
+├── analysis_pipeline.py
 ├── scanner/
 ├── risk/
 ├── migration/
 ├── dashboard/
-│   ├── app.py
-│   └── data.py
+├── simulator/
+├── github_source/
+├── exporters/
 ├── sample-project/
-├── output/
-│   ├── inventory.json
-│   ├── risk_report.json
-│   └── migration_plan.json
 ├── tests/
-└── requirements-feature04.txt
+├── output/
+└── .github/
+    └── workflows/
 ```
 
----
+## Testing
 
-# Quick Start
+Run:
 
-## Create a virtual environment
-
-### Windows PowerShell
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### Linux / macOS
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-## Install dashboard dependencies
-
-```bash
-pip install -r requirements-feature04.txt
-```
-
-## Run discovery
-
-```bash
-python pqcscan.py ./sample-project
-```
-
-Generate inventory:
-
-```bash
-python pqcscan.py ./sample-project --json output/inventory.json
-```
-
-Then run the existing Feature 02 and Feature 03 workflows to produce:
-
-```text
-output/risk_report.json
-output/migration_plan.json
-```
-
-## Launch the dashboard
-
-```bash
-streamlit run dashboard/app.py
-```
-
----
-
-# Testing
-
-Run the complete suite:
-
-```bash
+``` powershell
 python -m unittest discover -s tests -v
 ```
 
-Current project status:
+**Current verification: 95 tests passed.**
 
-```text
-Feature 01     ✓
-Feature 02     ✓
-Feature 03     ✓
-Feature 04     ✓
+Coverage includes scanner behavior, risk analysis, migration planning,
+GitHub scanning, pipeline execution, exclusions, GitHub Actions
+installation, artifact generation, and integration behavior.
 
-38 tests passing
-Streamlit startup verified
+## Example Finding
+
+A representative scan can identify:
+
+``` text
+CLASSICAL RSA-2048       auth.py:4
+CLASSICAL X25519         key_exchange.py:2
+CLASSICAL ECDSA-P256     signatures.py:5
+CLASSICAL MD5            legacy.py:6
+CLASSICAL SHA-1          legacy.py:7
+PQC      ML-KEM-768      pqc.py:7
+PQC      ML-DSA          pqc.py:4
 ```
 
----
+QuantumShield goes beyond detection:
 
-# Current Sample Result
+> Where is the cryptography used, how risky is that usage, what should
+> be migrated first, and what migration path should be considered?
 
-The current sample project produces:
+## Security and Privacy Notes
 
-```text
-Crypto assets:       19
-Quantum-safe:        11
-Classical:            8
+-   Local scans operate on the selected local project.
+-   Public GitHub repositories are cloned temporarily for analysis.
+-   Temporary GitHub scan directories are cleaned up after the pipeline
+    completes.
+-   Workflow installation requires an explicit GitHub token.
+-   Normal GitHub scanning does not require write access.
+-   Never commit GitHub tokens to source control.
+-   Migration recommendations are planning guidance and should be
+    validated against protocol, certificate, interoperability,
+    performance, and key-lifecycle requirements.
 
-PQC readiness:       87 / 100
-Readiness label:     PQC_READY
+## Limitations
+
+QuantumShield is a hackathon-scale security engineering tool, not a
+replacement for a full enterprise cryptographic inventory platform or
+formal security assessment.
+
+Current limitations include:
+
+-   GitHub scanning supports public HTTPS repositories.
+-   Static source analysis cannot always determine the exact runtime
+    cryptographic role.
+-   Sensitivity, lifetime, and exposure can use deterministic defaults
+    when context is insufficient.
+-   Migration recommendations do not prove application compatibility.
+-   The numerical risk score is a prioritization heuristic.
+-   The dashboard is primarily an assessment and planning interface
+    rather than an automated remediation system.
+
+## Demo Flow
+
+1.  Open https://quantum-shield.streamlit.app/
+2.  Select **GitHub Repository**.
+3.  Scan a repository such as
+    `https://github.com/Neel-stack-deb/QuantumShield-demo-app`.
+4.  Show the cryptographic inventory.
+5.  Show the risk landscape and explainability.
+6.  Run **Migration What-If** on a classical finding.
+7.  Show migration priorities and recommendations.
+8.  Show the GitHub Actions workflow and Code Scanning results.
+
+## Project Status
+
+**Status: Demo-ready**
+
+-   [x] Cryptographic discovery scanner
+-   [x] Python AST + regex detection
+-   [x] Quantum risk assessment
+-   [x] Transparent risk scoring
+-   [x] PQC readiness score
+-   [x] Migration recommendation engine
+-   [x] Migration roadmap
+-   [x] Migration What-If simulator
+-   [x] GitHub repository scanning
+-   [x] CBOM export
+-   [x] SARIF export
+-   [x] GitHub Code Scanning integration
+-   [x] GitHub Actions workflow installation
+-   [x] Streamlit dashboard
+-   [x] Automated tests
+-   [x] Streamlit deployment
+
+## Why PQC Migration Matters
+
+Post-quantum migration is not only about waiting for a future quantum
+computer. **Harvest-now-decrypt-later (HNDL)** risk means information
+captured today may become decryptable by sufficiently capable quantum
+systems in the future.
+
+QuantumShield is built around a practical workflow:
+
+``` text
+Discover
+   ↓
+Understand exposure
+   ↓
+Prioritize long-lived sensitive assets
+   ↓
+Introduce crypto-agility
+   ↓
+Transition to PQC / hybrid mechanisms
+   ↓
+Retire legacy mechanisms
+   ↓
+Continuously reassess
 ```
 
-Risk distribution:
+## License
 
-```text
-CRITICAL    0
-HIGH        0
-MEDIUM      6
-LOW        13
-```
-
-Migration distribution:
-
-```text
-IMMEDIATE   0
-HIGH        0
-PLANNED     6
-LOW        13
-```
-
-Representative recommendation:
-
-```text
-Algorithm:       RSA-2048
-Location:        auth.py:4
-Risk score:      24/100
-Priority:        PLANNED
-Role:            ambiguous_public_key
-Confidence:      MEDIUM
-
-Target:
-Role-dependent PQC / hybrid transition
-```
-
-These values are generated from the current artifacts; they are not hardcoded into the dashboard.
-
----
-
-# Demo Story
-
-The strongest presentation flow is:
-
-```text
-1. DISCOVER
-   What cryptography exists?
-
-        ↓
-
-2. ASSESS
-   Which assets matter and why?
-
-        ↓
-
-3. PRIORITIZE
-   What should we migrate first?
-
-        ↓
-
-4. ACT
-   What should engineers do next?
-
-        ↓
-
-5. ROADMAP
-   How do we move toward continuous crypto agility?
-```
-
-The product story in one sentence:
-
-> **QuantumShield doesn't stop at finding vulnerable cryptography — it connects discovery to risk, risk to prioritization, and prioritization to an actionable migration plan.**
-
----
-
-# Design Principles
-
-### Explainability over black-box scoring
-
-Every risk score should be traceable to explicit factors.
-
-### Deterministic recommendations
-
-The same inputs should produce the same recommendation.
-
-### Role awareness
-
-The same algorithm can serve different cryptographic roles, so migration guidance should account for context.
-
-### Honest uncertainty
-
-If context is insufficient, QuantumShield exposes uncertainty.
-
-### Separation of concerns
-
-The scanner, risk engine, migration planner and dashboard have distinct responsibilities.
-
-### Developer-first output
-
-The goal is not just to report a vulnerability. The goal is to tell an engineer what to investigate and migrate next.
-
----
-
-# Limitations
-
-QuantumShield is a **prioritization and migration-planning tool**, not a formal security certification system.
-
-### Discovery
-
-- Detection is heuristic rather than compiler-grade semantic analysis.
-- Generic pattern matching can produce false positives.
-- The current scanner focuses on source/configuration text.
-- Binaries, live TLS endpoints, dependency graphs and runtime behavior are outside the current discovery boundary.
-
-### Risk
-
-- Sensitivity, lifetime and exposure may use deterministic defaults when context is insufficient.
-- The score is a project-defined heuristic.
-- It is not an official NIST rating or certification.
-
-### Migration
-
-- Cryptographic role inference is heuristic.
-- Protocol and interoperability requirements require engineering validation.
-- Certificate and key-lifecycle constraints are not fully modeled.
-- Recommendations do not automatically modify production code.
-- Quantum cryptographic algorithms are not implemented or deployed by the tool.
-
-### Dashboard
-
-- Feature 04 is a visualization layer.
-- It does not independently scan source code.
-- It does not recalculate risk.
-- It does not generate new migration recommendations.
-
----
-
-# Future Roadmap
-
-Potential extensions:
-
-```text
-Feature 05
-Deployment / TLS exposure analysis
-        |
-        v
-Feature 06
-CBOM / SARIF export
-        |
-        v
-Feature 07
-CI/CD integration
-```
-
-Other possible improvements:
-
-- richer cryptographic role inference
-- configurable sensitivity/lifetime/exposure
-- protocol-aware recommendations
-- certificate and key-lifecycle analysis
-- historical migration-plan comparison
-- broader language support
-- deeper hybrid migration guidance
-
----
-
-# Responsible Interpretation
-
-QuantumShield's recommendations are **engineering planning guidance**.
-
-Before production migration, validate:
-
-- cryptographic role
-- protocol dependencies
-- certificate compatibility
-- key lifecycle
-- interoperability
-- performance
-- deployment topology
-- data retention requirements
-
-The tool helps teams decide **where to investigate and migrate first**. It does not replace security engineering review.
-
----
-
-# Presentation Cheat Sheet
-
-### Problem
-
-> Quantum migration is not just about finding RSA. Teams need to know where crypto exists, which assets matter, and what to migrate first.
-
-### Solution
-
-> QuantumShield discovers crypto, quantifies quantum/HNDL risk, generates role-aware migration recommendations, and presents the result in one dashboard.
-
-### Differentiator
-
-> We don't stop at detection. We connect **discovery → risk → prioritization → action**.
-
-### Technical principle
-
-> The core analysis is deterministic and explainable rather than dependent on an opaque LLM score.
-
-### Closing
-
-> **Discover. Assess. Prioritize. Migrate.**
-
----
-
-# License
-
-Add the project's chosen license before public release.
-
----
-
-## QuantumShield
-
-**Discover. Assess. Prioritize. Migrate.**
-
-A hackathon prototype exploring practical post-quantum cryptography readiness and migration planning.
+MIT LICENSE
