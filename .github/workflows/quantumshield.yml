@@ -37,7 +37,7 @@ jobs:
 
       - name: Scan cryptographic assets
         run: |
-          python pqcscan.py . --json output/inventory.json
+          python pqcscan.py . --exclude tests --json output/inventory.json
 
       - name: Analyze quantum risk
         run: |

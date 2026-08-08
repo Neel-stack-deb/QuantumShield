@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from analysis_pipeline import build_ignored_dirs, run_analysis_pipeline
 from scanner import CryptoScanner, build_inventory, save_inventory
 from risk.analyzer import analyze_inventory, load_inventory, write_risk_report
 from migration.planner import (
@@ -116,6 +117,17 @@ def parse_args() -> argparse.Namespace:
         metavar="URL",
         help="Scan a public GitHub repository URL.",
     )
+    parser.add_argument(
+        "--exclude",
+        dest="exclude",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "Exclude a directory or path from scanning. "
+            "May be repeated."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -146,7 +158,7 @@ def run_scanner(args: argparse.Namespace) -> int:
         )
         return 2
 
-    scanner = CryptoScanner()
+    scanner = CryptoScanner(ignored_dirs=build_ignored_dirs(args.exclude))
 
     try:
         files_scanned, findings = scanner.scan(target)
@@ -667,52 +679,63 @@ def run_github_scan(args: argparse.Namespace) -> int:
         return 2
 
     temporary_directory = None
+    pipeline_result = None
 
     try:
         repository_path, temporary_directory = clone_public_repository(
             args.github_url
         )
 
-        scanner = CryptoScanner()
-
-        files_scanned, findings = scanner.scan(
-            repository_path
-        )
-
-        inventory = build_inventory(
+        pipeline_result = run_analysis_pipeline(
+            repository_path,
             args.github_url,
-            files_scanned,
-            findings,
+            inventory_output_path=args.json_path or "output/inventory.json",
+            ignored_dirs=build_ignored_dirs(args.exclude),
         )
 
-        print("QuantumShield — GitHub Repository Scan")
+        summary = pipeline_result.risk_report["summary"]
+
+        print("QuantumShield — GitHub Repository Assessment")
         print("─" * 56)
         print(f"Repository: {args.github_url}")
         print()
-        print(f"Files scanned: {files_scanned}")
-        print(f"Crypto assets found: {len(findings)}")
+        print(f"Files scanned:       {pipeline_result.files_scanned}")
+        print(f"Crypto assets:       {pipeline_result.crypto_assets}")
+        print()
+        print(f"PQC readiness:       {pipeline_result.risk_report['readiness']['score']}%")
+        print()
+        print(f"Critical:            {summary['critical']}")
+        print(f"High:                {summary['high']}")
+        print(f"Medium:              {summary['medium']}")
+        print(f"Low:                 {summary['low']}")
 
         counts = Counter(
-            finding.algorithm
-            for finding in findings
+            finding["algorithm"]
+            for finding in pipeline_result.inventory["findings"]
         )
 
         if counts:
             print()
-
+            print("Algorithms:")
             for algorithm, count in counts.most_common():
-                print(f"{algorithm:<20} {count}")
+                print(f"  {algorithm:<20} {count}")
 
-        if args.json_path:
-            save_inventory(
-                args.json_path,
-                inventory,
-            )
-
+        if pipeline_result.risk_report["findings"]:
+            top = pipeline_result.risk_report["findings"][0]
             print()
-            print(
-                f"JSON inventory: {args.json_path}"
-            )
+            print("Top risk:")
+            print(f"  {top['algorithm']}")
+            print(f"  {top['file']}:{top['line']}")
+            print(f"  Risk: {top['risk_score']}/100")
+            print(f"  Severity: {top['severity']}")
+
+        print()
+        print("Artifacts:")
+        print(f"  {pipeline_result.inventory_path}")
+        print(f"  {pipeline_result.risk_path}")
+        print(f"  {pipeline_result.migration_path}")
+        for output in pipeline_result.export_paths:
+            print(f"  {output}")
 
         return 0
 
@@ -723,7 +746,7 @@ def run_github_scan(args: argparse.Namespace) -> int:
         )
         return 2
 
-    except OSError as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(
             f"Error scanning repository: {exc}",
             file=sys.stderr,
@@ -751,7 +774,7 @@ def main() -> int:
 
     if active_modes > 1:
         print(
-            "Error: --risk, --recommend, --tls, --export, and --simulate cannot be used together.",
+            "Error: --risk, --recommend, --tls, --export, --simulate, and --github cannot be used together.",
             file=sys.stderr,
         )
         return 2

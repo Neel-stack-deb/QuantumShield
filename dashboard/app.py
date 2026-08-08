@@ -32,6 +32,12 @@ from dashboard.data import (  # noqa: E402
     target_of,
     top_risks,
 )
+from analysis_pipeline import run_analysis_pipeline  # noqa: E402
+from github_source.repository import (  # noqa: E402
+    GitHubRepositoryError,
+    clone_public_repository,
+    is_github_repository_url,
+)
 from simulator.engine import SUPPORTED_TARGETS, simulate_from_report, simulate_migration  # noqa: E402
 
 st.set_page_config(
@@ -405,30 +411,96 @@ def _selected_target_for_role(targets: list[str], role: str | None) -> list[str]
     return [target for target in targets if SIMULATION_TARGET_ROLE.get(target) == role]
 
 
+def _source_label() -> str:
+    return str(st.session_state.get("qs_dashboard_last_scan_source", "local"))
+
+
+def _source_display() -> str:
+    return "GitHub Repository" if _source_label() == "github" else "Local Project"
+
+
+def _scan_github_repository(repository_url: str, inventory_path: str) -> None:
+    repository_path = None
+    temporary_directory = None
+
+    try:
+        repository_path, temporary_directory = clone_public_repository(repository_url)
+        run_analysis_pipeline(
+            repository_path,
+            repository_url,
+            inventory_output_path=inventory_path,
+        )
+    finally:
+        if temporary_directory is not None:
+            temporary_directory.cleanup()
+
+
 with st.sidebar:
     st.markdown("<div class='section-label'>QuantumShield</div>", unsafe_allow_html=True)
     st.markdown("<div class='section-h2'>Feature 04 Dashboard</div>", unsafe_allow_html=True)
     st.caption("Read-only visualization over the JSON artifacts produced by Features 01-03.")
-    inventory_path = st.text_input(
-        "Inventory artifact",
-        "output/inventory.json",
-        help="Feature 01 output",
+    source_mode = st.radio(
+        "Source",
+        ["Local Project", "GitHub Repository"],
+        horizontal=True,
+        key="qs_dashboard_source_mode",
     )
-    risk_path = st.text_input(
-        "Risk artifact",
-        "output/risk_report.json",
-        help="Feature 02 output",
-    )
-    migration_path = st.text_input(
-        "Migration artifact",
-        "output/migration_plan.json",
-        help="Feature 03 output",
-    )
-    refresh = st.button("Refresh artifacts", use_container_width=True)
+    if source_mode == "GitHub Repository":
+        github_url = st.text_input(
+            "Repository URL",
+            st.session_state.get("qs_dashboard_github_url", "https://github.com/OWNER/REPOSITORY"),
+            help="Public HTTPS GitHub repository URL",
+            key="qs_dashboard_github_url",
+        )
+        scan_github = st.button("Scan GitHub Repository", use_container_width=True)
+        inventory_path = "output/inventory.json"
+        risk_path = "output/risk_report.json"
+        migration_path = "output/migration_plan.json"
+    else:
+        inventory_path = st.text_input(
+            "Inventory artifact",
+            "output/inventory.json",
+            help="Feature 01 output",
+            key="qs_dashboard_inventory_path",
+        )
+        risk_path = st.text_input(
+            "Risk artifact",
+            "output/risk_report.json",
+            help="Feature 02 output",
+            key="qs_dashboard_risk_path",
+        )
+        migration_path = st.text_input(
+            "Migration artifact",
+            "output/migration_plan.json",
+            help="Feature 03 output",
+            key="qs_dashboard_migration_path",
+        )
+        refresh = st.button("Refresh artifacts", use_container_width=True)
     st.divider()
+    st.caption(f"Source: {_source_display()}")
+    source_detail = st.session_state.get("qs_dashboard_last_scan_url", "")
+    if source_detail:
+        st.caption(source_detail)
     st.caption("The dashboard only reads these JSON artifacts. It does not rescan code or recompute risk.")
 
-if refresh:
+if source_mode == "GitHub Repository" and scan_github:
+    if not is_github_repository_url(github_url):
+        st.error("Enter a public HTTPS GitHub repository URL, such as https://github.com/owner/repository.")
+    try:
+        _scan_github_repository(github_url, inventory_path)
+    except GitHubRepositoryError as exc:
+        st.error(str(exc))
+        st.session_state["qs_dashboard_scan_status"] = "error"
+    except (OSError, ValueError, RuntimeError) as exc:
+        st.error(str(exc))
+        st.session_state["qs_dashboard_scan_status"] = "error"
+    else:
+        st.session_state["qs_dashboard_last_scan_source"] = "github"
+        st.session_state["qs_dashboard_last_scan_url"] = github_url
+        st.session_state["qs_dashboard_scan_status"] = "success"
+        st.rerun()
+
+if source_mode == "Local Project" and refresh:
     st.rerun()
 
 try:
@@ -452,7 +524,7 @@ readiness_label = readiness_data.get("label", "UNKNOWN")
 top_migration = _top_migration_finding(migration_rows)
 
 st.markdown(
-    """
+        f"""
     <div class="hero">
       <div class="hero-eyebrow">QuantumShield</div>
       <h1>Post-Quantum Cryptography Readiness</h1>
@@ -462,6 +534,7 @@ st.markdown(
         <span class="chip info">Feature 01 inventory</span>
         <span class="chip info">Feature 02 risk report</span>
         <span class="chip info">Feature 03 migration plan</span>
+                <span class="chip info">Source: {_source_display()}</span>
         <span class="chip warn">Read-only dashboard</span>
       </div>
     </div>
