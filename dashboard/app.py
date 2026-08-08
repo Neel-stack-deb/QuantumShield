@@ -33,6 +33,10 @@ from dashboard.data import (  # noqa: E402
     top_risks,
 )
 from analysis_pipeline import run_analysis_pipeline  # noqa: E402
+from github_source.actions_installer import (  # noqa: E402
+    GitHubActionsInstallError,
+    install_quantumshield_workflow,
+)
 from github_source.repository import (  # noqa: E402
     GitHubRepositoryError,
     clone_public_repository,
@@ -453,6 +457,38 @@ with st.sidebar:
             key="qs_dashboard_github_url",
         )
         scan_github = st.button("Scan GitHub Repository", use_container_width=True)
+        st.divider()
+        st.caption("CI/CD")
+        ci_status = st.session_state.get("qs_dashboard_ci_status", "NOT INSTALLED")
+        workflow_label = "INSTALLED ✓" if ci_status == "INSTALLED" else "NOT INSTALLED"
+        st.write(f"QuantumShield workflow: {workflow_label}")
+        if ci_status == "INSTALLED":
+            st.caption("Workflow: .github/workflows/quantumshield.yml")
+        github_token = st.text_input(
+            "GitHub Token",
+            type="password",
+            key="qs_dashboard_github_token",
+        )
+        install_ci = st.button("Install QuantumShield CI/CD", use_container_width=True, key="qs_dashboard_install_ci")
+        if install_ci:
+            if not github_token:
+                st.error("Enter a GitHub token to install the workflow.")
+            elif not is_github_repository_url(github_url):
+                st.error("Enter a public HTTPS GitHub repository URL first.")
+            else:
+                workflow_path = PROJECT_ROOT / ".github" / "workflows" / "quantumshield.yml"
+                workflow_content = workflow_path.read_text(encoding="utf-8")
+                try:
+                    result = install_quantumshield_workflow(github_url, github_token, workflow_content)
+                except GitHubActionsInstallError as exc:
+                    st.error(str(exc))
+                else:
+                    st.session_state["qs_dashboard_ci_status"] = result["status"]
+                    st.session_state["qs_dashboard_ci_workflow"] = result.get("workflow_path", ".github/workflows/quantumshield.yml")
+                    if result["status"] == "INSTALLED":
+                        st.success("QuantumShield CI/CD workflow installed.")
+                    else:
+                        st.info("QuantumShield CI/CD workflow is already installed.")
         inventory_path = "output/inventory.json"
         risk_path = "output/risk_report.json"
         migration_path = "output/migration_plan.json"

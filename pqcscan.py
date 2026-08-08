@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -16,6 +17,10 @@ from migration.planner import (
 from tls.scanner import TLSScanner, parse_endpoint, write_report
 from exporter.cli import run_export
 from simulator.engine import simulate_from_report, write_simulation
+from github_source.actions_installer import (
+    GitHubActionsInstallError,
+    install_quantumshield_workflow,
+)
 from github_source.repository import (
     GitHubRepositoryError,
     clone_public_repository,
@@ -115,7 +120,13 @@ def parse_args() -> argparse.Namespace:
         "--github",
         dest="github_url",
         metavar="URL",
-        help="Scan a public GitHub repository URL.",
+        help="Scan or install CI/CD for a public GitHub repository URL.",
+    )
+    parser.add_argument(
+        "--install-ci",
+        dest="install_ci",
+        action="store_true",
+        help="Install the QuantumShield GitHub Actions workflow into a GitHub repository.",
     )
     parser.add_argument(
         "--exclude",
@@ -678,6 +689,9 @@ def run_github_scan(args: argparse.Namespace) -> int:
         )
         return 2
 
+    if getattr(args, "install_ci", False):
+        return run_github_ci_install(args)
+
     temporary_directory = None
     pipeline_result = None
 
@@ -757,8 +771,75 @@ def run_github_scan(args: argparse.Namespace) -> int:
         if temporary_directory is not None:
             temporary_directory.cleanup()
 
+def run_github_ci_install(args: argparse.Namespace) -> int:
+    if not args.github_url:
+        print(
+            "Error: --install-ci requires --github URL.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not is_github_repository_url(args.github_url):
+        print(
+            "Error: only public HTTPS GitHub repository URLs are supported.",
+            file=sys.stderr,
+        )
+        return 2
+
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        print(
+            "Error: GitHub CI installation requires GITHUB_TOKEN.",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        workflow_content = _load_workflow_template()
+        result = install_quantumshield_workflow(
+            args.github_url,
+            token,
+            workflow_content,
+        )
+    except GitHubActionsInstallError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    print("QuantumShield — CI/CD Installation")
+    print("─" * 56)
+    print()
+    print("Repository:")
+    print(f"  {args.github_url}")
+    print()
+    print("Workflow:")
+    print(f"  {result['workflow_path']}")
+    print()
+    print("Status:")
+    print(f"  {result['status']}")
+    if result.get("commit"):
+        print()
+        print("Commit:")
+        print(f"  {result['commit']}")
+    print()
+    print("GitHub Actions will now run QuantumShield on future pushes")
+    print("and pull requests.")
+    return 0
+
+
+def _load_workflow_template() -> str:
+    workflow_path = Path(__file__).resolve().parent / ".github" / "workflows" / "quantumshield.yml"
+    return workflow_path.read_text(encoding="utf-8")
+
+
 def main() -> int:
     args = parse_args()
+
+    if args.install_ci and not args.github_url:
+        print(
+            "Error: --install-ci requires --github URL.",
+            file=sys.stderr,
+        )
+        return 2
 
     active_modes = sum(
         value is not None
