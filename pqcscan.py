@@ -223,7 +223,7 @@ def main() -> int:
     #
     # IMPORTANT:
     # This path never calls CryptoScanner.
-    if args.risk:
+    if args.risk_path:
         if args.target:
             print(
                 "Error: do not provide a target directory together with --risk.",
