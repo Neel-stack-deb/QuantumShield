@@ -47,6 +47,52 @@ class ScannerTests(unittest.TestCase):
             self.assertIn("RSA-3072", algorithms(findings))
             self.assertNotIn("RSA-4096", algorithms(findings))
 
+    def test_scan_root_named_target_is_not_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "target"
+            root.mkdir(parents=True)
+            (root / "auth.py").write_text('const key = "RSA-2048"\n', encoding="utf-8")
+
+            files_scanned, findings = CryptoScanner().scan(root)
+
+            self.assertEqual(files_scanned, 1)
+            self.assertIn("RSA-2048", algorithms(findings))
+
+    def test_nested_target_directory_is_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            nested_target = root / "nested" / "target"
+            nested_target.mkdir(parents=True)
+            (nested_target / "service.py").write_text('const key = "RSA-3072"\n', encoding="utf-8")
+
+            files_scanned, findings = CryptoScanner().scan(root)
+
+            self.assertEqual(files_scanned, 0)
+            self.assertEqual(findings, [])
+
+    def test_scan_root_named_build_is_not_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "build"
+            root.mkdir(parents=True)
+            (root / "legacy.py").write_text('const key = "RSA-1024"\n', encoding="utf-8")
+
+            files_scanned, findings = CryptoScanner().scan(root)
+
+            self.assertEqual(files_scanned, 1)
+            self.assertIn("RSA-1024", algorithms(findings))
+
+    def test_nested_build_directory_is_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            nested_build = root / "nested" / "build"
+            nested_build.mkdir(parents=True)
+            (nested_build / "artifact.py").write_text('const key = "RSA-4096"\n', encoding="utf-8")
+
+            files_scanned, findings = CryptoScanner().scan(root)
+
+            self.assertEqual(files_scanned, 0)
+            self.assertEqual(findings, [])
+
     def test_duplicate_prevention(self):
         findings = detect_line("cipher = AES-256-GCM  # AES-256", 1, "db.py")
         self.assertEqual([f.algorithm for f in findings].count("AES-256"), 1)
