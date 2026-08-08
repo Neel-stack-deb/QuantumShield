@@ -93,4 +93,4 @@ def analyze_inventory(findings: list[dict[str, Any]]) -> dict[str, Any]:
 def write_risk_report(report: dict[str, Any], path: str | Path) -> None:
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
