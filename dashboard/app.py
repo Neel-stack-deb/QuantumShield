@@ -32,6 +32,7 @@ from dashboard.data import (  # noqa: E402
     target_of,
     top_risks,
 )
+from simulator.engine import SUPPORTED_TARGETS, simulate_from_report, simulate_migration  # noqa: E402
 
 st.set_page_config(
     page_title="QuantumShield",
@@ -351,6 +352,59 @@ def _top_migration_finding(rows: list[dict[str, object]]) -> dict[str, object] |
     )[0]
 
 
+SIMULATION_TARGET_ROLE = {
+    "ML-KEM-768": "key_establishment",
+    "X25519 + ML-KEM": "key_establishment",
+    "ML-DSA": "signature",
+    "SLH-DSA": "signature",
+    "AES-256": "encryption",
+    "SHA-256": "hash",
+}
+
+SIMULATION_ROLE_LABELS = {
+    "key_establishment": "Key establishment",
+    "signature": "Digital signature",
+    "encryption": "Encryption",
+    "hash": "Hash / digest",
+}
+
+
+def _simulation_candidates_for_finding(finding: dict[str, object]) -> list[str]:
+    candidates: list[str] = []
+    for target in SUPPORTED_TARGETS:
+        try:
+            simulate_migration(finding, target)
+        except ValueError:
+            continue
+        candidates.append(target)
+    return candidates
+
+
+def _simulation_roles_for_targets(targets: list[str]) -> list[str]:
+    roles: list[str] = []
+    for target in targets:
+        role = SIMULATION_TARGET_ROLE.get(target)
+        if role and role not in roles:
+            roles.append(role)
+    return roles
+
+
+def _simulation_role_label(role: str) -> str:
+    return SIMULATION_ROLE_LABELS.get(role, role.replace("_", " ").title())
+
+
+def _simulation_target_label(target: str) -> str:
+    config = SUPPORTED_TARGETS.get(target, {})
+    label = config.get("label") if isinstance(config, dict) else None
+    return str(label) if label else target
+
+
+def _selected_target_for_role(targets: list[str], role: str | None) -> list[str]:
+    if role is None:
+        return []
+    return [target for target in targets if SIMULATION_TARGET_ROLE.get(target) == role]
+
+
 with st.sidebar:
     st.markdown("<div class='section-label'>QuantumShield</div>", unsafe_allow_html=True)
     st.markdown("<div class='section-h2'>Feature 04 Dashboard</div>", unsafe_allow_html=True)
@@ -560,6 +614,180 @@ if risk_table:
                 st.caption("Risk factors: " + ", ".join(f"{k}={v}" for k, v in risk_factors.items()))
 else:
     st.info("No risk findings available.")
+
+st.markdown(
+    "<div class='section-label'>Simulate</div><div class='section-h2'>Migration What-If Simulator</div><div class='section-lead'>Uses the loaded Feature 02 risk report and the simulator engine to model a planned migration without rescanning code or recomputing risk.</div>",
+    unsafe_allow_html=True,
+)
+
+if not risk_rows:
+    st.warning("No risk findings are available for simulation.")
+else:
+    simulation_options = [
+        f"{index + 1}. {finding.get('algorithm', 'Unknown')} - {finding_location(finding)}"
+        for index, finding in enumerate(risk_rows)
+    ]
+    selected_simulation_label = st.selectbox(
+        "Select a crypto asset / finding",
+        simulation_options,
+        index=0,
+        key="qs_simulation_finding",
+    )
+    selected_simulation_index = simulation_options.index(selected_simulation_label)
+    selected_simulation_finding = risk_rows[selected_simulation_index]
+
+    compatible_targets = _simulation_candidates_for_finding(selected_simulation_finding)
+    compatible_roles = _simulation_roles_for_targets(compatible_targets)
+
+    summary_cols = st.columns([1.15, 0.85])
+    with summary_cols[0]:
+        role_note = (
+            "Role could not be determined automatically."
+            if len(compatible_roles) > 1
+            else _simulation_role_label(compatible_roles[0])
+            if compatible_roles
+            else "No compatible role could be determined."
+        )
+        st.markdown(
+            f"""
+            <div class="detail-card">
+              <div class="section-label">Selected finding</div>
+              <div class="recommendation-title">{escape(str(selected_simulation_finding.get('algorithm', 'Unknown')))}</div>
+              <div class="recommendation-subtitle">{escape(finding_location(selected_simulation_finding))}</div>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.8rem;">
+                {_badge(severity_of(selected_simulation_finding), _tone_for_severity(severity_of(selected_simulation_finding)))}
+                {_badge(_display_score(selected_simulation_finding.get('risk_score')) + ' / 100', 'info')}
+              </div>
+              <div class="recommendation-grid">
+                {_key_value('Algorithm', str(selected_simulation_finding.get('algorithm', 'Unknown')))}
+                {_key_value('File / location', finding_location(selected_simulation_finding))}
+                {_key_value('Current risk score', f"{_display_score(selected_simulation_finding.get('risk_score'))} / 100")}
+                {_key_value('Current severity', severity_of(selected_simulation_finding))}
+                {_key_value('Inferred role', role_note)}
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with summary_cols[1]:
+        if compatible_roles:
+            if len(compatible_roles) > 1:
+                role_choices = [
+                    (role, _simulation_role_label(role))
+                    for role in compatible_roles
+                    if role in {"key_establishment", "signature", "encryption"}
+                ]
+                if role_choices:
+                    st.warning("Role could not be determined automatically.")
+                    role_labels = ["Select a role..."] + [label for _, label in role_choices]
+                    selected_role_label = st.selectbox(
+                        "Use case role",
+                        role_labels,
+                        key="qs_simulation_role",
+                    )
+                    selected_role = next(
+                        (
+                            role
+                            for role, label in role_choices
+                            if label == selected_role_label
+                        ),
+                        None,
+                    ) if selected_role_label != "Select a role..." else None
+                else:
+                    selected_role = compatible_roles[0]
+            else:
+                selected_role = compatible_roles[0]
+
+            target_options = [
+                target
+                for target in compatible_targets
+                if SIMULATION_TARGET_ROLE.get(target) == selected_role
+            ] if selected_role else []
+
+            if selected_role and target_options:
+                selected_target = st.selectbox(
+                    "Proposed migration target",
+                    target_options,
+                    format_func=_simulation_target_label,
+                    key="qs_simulation_target",
+                )
+            else:
+                selected_target = None
+                if len(compatible_roles) > 1 and selected_role is None:
+                    st.info("Select a role to see compatible targets.")
+                elif not target_options:
+                    st.warning("No compatible migration targets are available for this finding.")
+        else:
+            selected_role = None
+            selected_target = None
+            st.warning("No compatible migration targets are available for this finding.")
+
+        simulation_signature = (selected_simulation_index, selected_role, selected_target)
+        stored_signature = st.session_state.get("qs_simulation_signature")
+        if stored_signature != simulation_signature:
+            st.session_state.pop("qs_simulation_result", None)
+
+        if selected_target and st.button("Simulate Migration", key="qs_simulation_button", use_container_width=True):
+            try:
+                simulation_result = simulate_from_report(risk, selected_simulation_index, selected_target)
+            except (IndexError, ValueError) as exc:
+                st.error(str(exc))
+            else:
+                st.session_state["qs_simulation_signature"] = simulation_signature
+                st.session_state["qs_simulation_result"] = simulation_result
+
+        simulation_result = st.session_state.get("qs_simulation_result")
+        if simulation_result and st.session_state.get("qs_simulation_signature") == simulation_signature:
+            simulation = simulation_result.get("simulation", {}) if isinstance(simulation_result, dict) else {}
+            current = simulation.get("current", {}) if isinstance(simulation, dict) else {}
+            proposed = simulation.get("proposed", {}) if isinstance(simulation, dict) else {}
+            impact = simulation.get("impact", {}) if isinstance(simulation, dict) else {}
+
+            current_severity = str(current.get("severity", severity_of(selected_simulation_finding)))
+            proposed_severity = str(proposed.get("severity", "UNKNOWN"))
+            current_risk = _display_score(current.get("risk_score", selected_simulation_finding.get("risk_score")))
+            proposed_risk = _display_score(proposed.get("risk_score", 0))
+            proposed_label = str(proposed.get("display_target", selected_target or proposed.get("algorithm", "Unknown")))
+
+            st.markdown(
+                f"""
+                <div class="detail-card accent">
+                  <div class="section-label">Simulation result</div>
+                  <div style="display:grid;grid-template-columns:minmax(0,1fr) 0.12fr minmax(0,1fr);gap:0.8rem;align-items:center;">
+                    <div class="detail-card">
+                      <div class="recommendation-title">CURRENT</div>
+                      <div class="recommendation-subtitle">{escape(str(current.get('algorithm', selected_simulation_finding.get('algorithm', 'Unknown'))))}</div>
+                      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.7rem;">
+                        {_badge(f"Risk: {current_risk} / 100", 'info')}
+                        {_badge(current_severity, _tone_for_severity(current_severity))}
+                      </div>
+                      <div class="stat-note">{escape(finding_location(selected_simulation_finding))}</div>
+                    </div>
+                    <div style="text-align:center;color:var(--qs-cyan);font-size:1.8rem;font-weight:800;">↓</div>
+                    <div class="detail-card accent">
+                      <div class="recommendation-title">PROPOSED</div>
+                      <div class="recommendation-subtitle">{escape(proposed_label)}</div>
+                      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.7rem;">
+                        {_badge(f"Risk: {proposed_risk} / 100", 'success')}
+                        {_badge(proposed_severity, _tone_for_severity(proposed_severity))}
+                      </div>
+                      <div class="stat-note">{escape(str(proposed.get('algorithm', 'Unknown')))}</div>
+                    </div>
+                  </div>
+                  <div class="recommendation-grid" style="margin-top:0.9rem;">
+                    {_key_value('Risk reduction', f"{_display_score(impact.get('risk_reduction_points', 0))} points")}
+                    {_key_value('Modeled reduction', f"{_display_score(impact.get('risk_reduction_percent', 0))}%")}
+                    {_key_value('Severity change', str(impact.get('severity_change', 'UNKNOWN')))}
+                    {_key_value('Role', _simulation_role_label(selected_role) if selected_role else 'Not specified')}
+                  </div>
+                  <div style="margin-top:0.9rem;" class="stat-note">Sensitivity, lifetime, and exposure remain unchanged.</div>
+                  <div class="stat-note">This is a planning simulation, not a proof of application compatibility.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        elif selected_target:
+            st.info("Click Simulate Migration to generate the before/after comparison.")
 
 st.markdown(
     "<div class='section-label'>Prioritize</div><div class='section-h2'>Migration priority</div><div class='section-lead'>Counts come directly from the Feature 03 plan and stay aligned with the source JSON.</div>",
