@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 import sys
 
@@ -11,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from dashboard.data import (
+from dashboard.data import (  # noqa: E402
     DashboardDataError,
     actions_of,
     confidence_of,
@@ -24,7 +25,6 @@ from dashboard.data import (
     quantum_safe_of,
     rationale_of,
     readiness,
-    risk_distribution,
     risk_findings,
     role_of,
     safe_float,
@@ -35,7 +35,7 @@ from dashboard.data import (
 
 st.set_page_config(
     page_title="QuantumShield",
-    page_icon="⚛",
+    page_icon="Q",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -43,41 +43,339 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 1.5rem; padding-bottom: 2rem;}
+    :root {
+        --qs-bg: #071017;
+        --qs-surface: #0d1720;
+        --qs-surface-2: #121d29;
+        --qs-border: rgba(140, 165, 190, 0.18);
+        --qs-text: #e6edf4;
+        --qs-muted: #9eb0c2;
+        --qs-cyan: #58d6ff;
+        --qs-green: #5fd38c;
+        --qs-amber: #f2c14e;
+        --qs-red: #ff6b6b;
+        --qs-blue: #7aa8ff;
+    }
+    .stApp {
+        background:
+            radial-gradient(circle at top left, rgba(88, 214, 255, 0.08), transparent 26%),
+            radial-gradient(circle at top right, rgba(95, 211, 140, 0.05), transparent 22%),
+            var(--qs-bg);
+        color: var(--qs-text);
+    }
+    .block-container {padding-top: 1.2rem; padding-bottom: 2rem;}
     .hero {
-        padding: 1.1rem 1.25rem;
-        border: 1px solid rgba(128,128,128,.25);
-        border-radius: 14px;
+        padding: 1.4rem 1.5rem;
+        border: 1px solid var(--qs-border);
+        border-radius: 18px;
+        background: linear-gradient(180deg, rgba(18, 29, 41, 0.94), rgba(13, 23, 32, 0.98));
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
         margin-bottom: 1rem;
     }
-    .muted {color: rgba(128,128,128,.95);}
+    .hero-eyebrow {
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--qs-cyan);
+        font-size: 0.72rem;
+        font-weight: 700;
+        margin-bottom: 0.3rem;
+    }
+    .hero h1 {
+        margin: 0;
+        color: var(--qs-text);
+        font-size: 2.1rem;
+        line-height: 1.06;
+    }
+    .hero p {
+        margin: 0.55rem 0 0.85rem 0;
+        color: var(--qs-muted);
+        font-size: 1rem;
+    }
+    .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        align-items: center;
+    }
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.34rem 0.7rem;
+        border: 1px solid var(--qs-border);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.02);
+        color: var(--qs-text);
+        font-size: 0.78rem;
+        line-height: 1;
+    }
+    .chip.success {border-color: rgba(95, 211, 140, 0.35); color: #b6f1cb;}
+    .chip.info {border-color: rgba(88, 214, 255, 0.35); color: #c9efff;}
+    .chip.warn {border-color: rgba(242, 193, 78, 0.35); color: #ffe3a1;}
+    .stage-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.7rem;
+        margin: 1rem 0 1.1rem;
+    }
+    .stage-card, .stat-card, .summary-card, .recommendation-card, .detail-card {
+        border: 1px solid var(--qs-border);
+        border-radius: 16px;
+        background: linear-gradient(180deg, rgba(18, 29, 41, 0.94), rgba(12, 21, 30, 0.98));
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+    }
+    .stage-card {
+        padding: 0.75rem 0.9rem;
+        min-height: 86px;
+    }
+    .stage-label, .section-label, .stat-label {
+        color: var(--qs-cyan);
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 0.68rem;
+        font-weight: 700;
+        margin-bottom: 0.3rem;
+    }
+    .stage-title, .section-h2, .recommendation-title {
+        color: var(--qs-text);
+        font-weight: 700;
+    }
+    .stage-title {
+        font-size: 0.98rem;
+        margin-bottom: 0.18rem;
+    }
+    .stage-body, .card-subtitle, .muted, .fine-print, .section-lead, .stat-note, .recommendation-subtitle {
+        color: var(--qs-muted);
+    }
+    .section-label {
+        margin-bottom: 0.25rem;
+    }
+    .section-h2 {
+        font-size: 1.35rem;
+        margin-bottom: 0.2rem;
+    }
+    .section-lead {
+        margin-bottom: 0.8rem;
+    }
+    .stat-card, .summary-card {
+        padding: 0.95rem 1rem;
+        min-height: 118px;
+    }
+    .stat-card.accent, .summary-card.accent, .recommendation-card.accent {
+        border-color: rgba(88, 214, 255, 0.38);
+        box-shadow: 0 0 0 1px rgba(88, 214, 255, 0.08), 0 10px 24px rgba(0, 0, 0, 0.16);
+    }
+    .stat-label {
+        color: var(--qs-muted);
+        font-size: 0.78rem;
+        margin-bottom: 0.35rem;
+    }
+    .stat-value {
+        color: var(--qs-text);
+        font-size: 1.95rem;
+        line-height: 1;
+        font-weight: 800;
+        margin-bottom: 0.28rem;
+    }
+    .stat-value.small {font-size: 1.25rem;}
+    .stat-note {
+        font-size: 0.84rem;
+        line-height: 1.3;
+    }
+    .progress-track {
+        margin-top: 0.7rem;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.05);
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .progress-fill {
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--qs-cyan), var(--qs-green));
+    }
+    .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.28rem 0.6rem;
+        border-radius: 999px;
+        border: 1px solid var(--qs-border);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        line-height: 1;
+        white-space: nowrap;
+    }
+    .badge.good {background: rgba(95, 211, 140, 0.08); color: #bbf5d2; border-color: rgba(95, 211, 140, 0.35);}
+    .badge.warn {background: rgba(242, 193, 78, 0.08); color: #ffe5a7; border-color: rgba(242, 193, 78, 0.35);}
+    .badge.danger {background: rgba(255, 107, 107, 0.08); color: #ffcbcb; border-color: rgba(255, 107, 107, 0.35);}
+    .badge.info {background: rgba(88, 214, 255, 0.08); color: #c9efff; border-color: rgba(88, 214, 255, 0.35);}
+    .badge.neutral {background: rgba(255, 255, 255, 0.03); color: var(--qs-text);}
+    .recommendation-card, .detail-card {
+        padding: 1rem 1.05rem;
+    }
+    .recommendation-title {
+        font-size: 1.15rem;
+        margin-bottom: 0.35rem;
+    }
+    .recommendation-subtitle {
+        margin-bottom: 0.7rem;
+    }
+    .recommendation-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.7rem;
+        margin-top: 0.8rem;
+    }
+    .kv {
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.02);
+        padding: 0.7rem 0.8rem;
+    }
+    .kv .label {
+        color: var(--qs-muted);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        margin-bottom: 0.22rem;
+    }
+    .kv .value {
+        color: var(--qs-text);
+        font-size: 0.95rem;
+        font-weight: 700;
+        line-height: 1.35;
+    }
+    .footer-note {
+        margin-top: 1.4rem;
+        padding: 0.9rem 0 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        color: var(--qs-muted);
+        font-size: 0.82rem;
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-st.title("QuantumShield")
-st.caption("PQC readiness dashboard — visualization over Features 01–03")
+
+def _chip(text: str, tone: str = "neutral") -> str:
+    return f'<span class="chip {tone}">{escape(text)}</span>'
+
+
+def _badge(text: str, tone: str = "neutral") -> str:
+    return f'<span class="badge {tone}">{escape(text)}</span>'
+
+
+def _stat_card(label: str, value: str, note: str = "", accent: bool = False) -> str:
+    accent_class = " accent" if accent else ""
+    note_html = f'<div class="stat-note">{escape(note)}</div>' if note else ""
+    return (
+        f'<div class="stat-card{accent_class}">'
+        f'<div class="stat-label">{escape(label)}</div>'
+        f'<div class="stat-value">{escape(value)}</div>'
+        f'{note_html}'
+        f'</div>'
+    )
+
+
+def _summary_card(label: str, value: str, note: str = "", accent: bool = False) -> str:
+    accent_class = " accent" if accent else ""
+    note_html = f'<div class="stat-note">{escape(note)}</div>' if note else ""
+    return (
+        f'<div class="summary-card{accent_class}">'
+        f'<div class="stat-label">{escape(label)}</div>'
+        f'<div class="stat-value small">{escape(value)}</div>'
+        f'{note_html}'
+        f'</div>'
+    )
+
+
+def _key_value(label: str, value: str) -> str:
+    return (
+        '<div class="kv">'
+        f'<div class="label">{escape(label)}</div>'
+        f'<div class="value">{escape(value)}</div>'
+        '</div>'
+    )
+
+
+def _display_score(value: object) -> str:
+    return f"{safe_float(value, 0.0):.0f}"
+
+
+def _severity_counts(rows: list[dict[str, object]]) -> dict[str, int]:
+    counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0, "CRITICAL": 0}
+    for row in rows:
+        severity = severity_of(row)
+        if severity in counts:
+            counts[severity] += 1
+    return counts
+
+
+def _priority_counts(rows: list[dict[str, object]]) -> dict[str, int]:
+    counts = {"IMMEDIATE": 0, "HIGH": 0, "PLANNED": 0, "LOW": 0}
+    for row in rows:
+        priority = priority_of(row)
+        if priority in counts:
+            counts[priority] += 1
+    return counts
+
+
+def _priority_rank(priority: str) -> int:
+    order = {"IMMEDIATE": 0, "HIGH": 1, "PLANNED": 2, "LOW": 3}
+    return order.get(priority.upper(), 4)
+
+
+def _tone_for_severity(severity: str) -> str:
+    return {"LOW": "good", "MEDIUM": "warn", "HIGH": "danger", "CRITICAL": "danger"}.get(severity.upper(), "neutral")
+
+
+def _tone_for_priority(priority: str) -> str:
+    return {"IMMEDIATE": "danger", "HIGH": "warn", "PLANNED": "info", "LOW": "good"}.get(priority.upper(), "neutral")
+
+
+def _top_migration_finding(rows: list[dict[str, object]]) -> dict[str, object] | None:
+    if not rows:
+        return None
+    return sorted(
+        rows,
+        key=lambda finding: (
+            _priority_rank(priority_of(finding)),
+            -safe_float(finding.get("risk_score"), 0.0),
+            str(finding.get("file", "")),
+            int(finding.get("line", 0) or 0),
+        ),
+    )[0]
+
 
 with st.sidebar:
-    st.header("Artifacts")
+    st.markdown("<div class='section-label'>QuantumShield</div>", unsafe_allow_html=True)
+    st.markdown("<div class='section-h2'>Feature 04 Dashboard</div>", unsafe_allow_html=True)
+    st.caption("Read-only visualization over the JSON artifacts produced by Features 01-03.")
     inventory_path = st.text_input(
-        "Inventory",
+        "Inventory artifact",
         "output/inventory.json",
         help="Feature 01 output",
     )
     risk_path = st.text_input(
-        "Risk report",
+        "Risk artifact",
         "output/risk_report.json",
         help="Feature 02 output",
     )
     migration_path = st.text_input(
-        "Migration plan",
+        "Migration artifact",
         "output/migration_plan.json",
         help="Feature 03 output",
     )
+    refresh = st.button("Refresh artifacts", use_container_width=True)
     st.divider()
     st.caption("The dashboard only reads these JSON artifacts. It does not rescan code or recompute risk.")
+
+if refresh:
+    st.rerun()
 
 try:
     inventory = load_json(inventory_path)
@@ -85,223 +383,349 @@ try:
     migration = load_json(migration_path)
 except DashboardDataError as exc:
     st.error(str(exc))
-    st.info(
-        "Run Features 01–03 first, or change the artifact paths in the sidebar."
-    )
+    st.info("Run Features 01-03 first, or change the artifact paths in the sidebar.")
     st.stop()
 
 inventory_rows = inventory_findings(inventory)
 risk_rows = risk_findings(risk)
 migration_rows = migration_findings(migration)
 counts = metric_counts(inventory_rows, risk_rows, migration_rows)
-
+severity_counts = _severity_counts(risk_rows)
+priority_counts = _priority_counts(migration_rows)
 readiness_data = readiness(risk)
 readiness_score = readiness_data.get("score")
 readiness_label = readiness_data.get("label", "UNKNOWN")
+top_migration = _top_migration_finding(migration_rows)
 
 st.markdown(
-    '<div class="hero"><h2>From discovery → risk → migration</h2>'
-    '<div class="muted">One view over the artifacts already produced by QuantumShield.</div></div>',
+    """
+    <div class="hero">
+      <div class="hero-eyebrow">QuantumShield</div>
+      <h1>Post-Quantum Cryptography Readiness</h1>
+      <p>Discover cryptographic exposure. Quantify quantum risk. Plan the migration.</p>
+      <div class="hero-meta">
+        <span class="chip success">Artifacts loaded</span>
+        <span class="chip info">Feature 01 inventory</span>
+        <span class="chip info">Feature 02 risk report</span>
+        <span class="chip info">Feature 03 migration plan</span>
+        <span class="chip warn">Read-only dashboard</span>
+      </div>
+    </div>
+    """,
     unsafe_allow_html=True,
 )
 
-# ---------------------------------------------------------------------------
-# Overview
-# ---------------------------------------------------------------------------
-st.header("Overview")
-
-c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("Crypto assets", counts["total"])
-c2.metric("Quantum-safe", counts["quantum_safe"])
-c3.metric("Classical vulnerable", counts["classical_vulnerable"])
-c4.metric("Critical", counts["critical"])
-c5.metric("High", counts["high"])
+overview_cols = st.columns([1.2, 1, 1, 1, 1, 1])
+overview_cards = [
+    _stat_card("PQC readiness", f"{_display_score(readiness_score)}/100", readiness_label, accent=True),
+    _stat_card("Crypto assets", str(counts["total"]), "Inventory findings loaded"),
+    _stat_card("Quantum safe", str(counts["quantum_safe"]), "Feature 02 assessment"),
+    _stat_card("Classical / vulnerable", str(counts["classical_vulnerable"]), "Needs migration attention"),
+    _stat_card("Medium risk", str(severity_counts["MEDIUM"]), "Risk distribution"),
+    _stat_card("High / critical", str(severity_counts["HIGH"] + severity_counts["CRITICAL"]), "Escalated findings"),
+]
+for column, card in zip(overview_cols, overview_cards):
+    with column:
+        st.markdown(card, unsafe_allow_html=True)
 
 if readiness_score is not None:
-    score = safe_float(readiness_score)
-    st.progress(max(0.0, min(100.0, score)) / 100.0)
-    st.metric("PQC readiness", f"{score:.0f}/100", readiness_label)
-
-left, right = st.columns(2)
-
-with left:
-    st.subheader("Risk distribution")
-    distribution = risk_distribution(risk_rows)
-    if distribution:
-        chart_df = pd.DataFrame(distribution).set_index("severity")
-        st.bar_chart(chart_df, y="count", use_container_width=True)
-    else:
-        st.info("No risk findings available.")
-
-with right:
-    st.subheader("Migration priorities")
-    priority_df = pd.DataFrame(
-        {
-            "Priority": ["IMMEDIATE", "HIGH", "PLANNED", "LOW"],
-            "Count": [
-                counts["migration_immediate"],
-                counts["migration_high"],
-                counts["migration_planned"],
-                counts["migration_low"],
-            ],
-        }
+    readiness_value = max(0.0, min(100.0, safe_float(readiness_score)))
+    st.markdown(
+        f"""
+        <div class="summary-card accent">
+          <div class="stat-label">Readiness posture</div>
+          <div class="stat-value small">{_display_score(readiness_score)}/100</div>
+          <div class="stat-note">Higher is better. This score is read directly from the Feature 02 artifact.</div>
+          <div class="progress-track"><div class="progress-fill" style="width: {readiness_value:.1f}%;"></div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    visible_priority_df = priority_df[priority_df["Count"] > 0].set_index("Priority")
-    if visible_priority_df.empty:
-        st.info("No migration priorities were generated.")
-    else:
-        st.bar_chart(visible_priority_df, y="Count", use_container_width=True)
 
-# ---------------------------------------------------------------------------
-# Inventory
-# ---------------------------------------------------------------------------
-st.header("Crypto Inventory")
+st.markdown(
+    """
+    <div class="stage-row">
+      <div class="stage-card"><div class="stage-label">DISCOVER</div><div class="stage-title">Cryptographic inventory</div><div class="stage-body">What cryptography exists and where it lives.</div></div>
+      <div class="stage-card"><div class="stage-label">ASSESS</div><div class="stage-title">Quantum risk</div><div class="stage-body">How exposed each asset is under the current model.</div></div>
+      <div class="stage-card"><div class="stage-label">PRIORITIZE</div><div class="stage-title">Migration ordering</div><div class="stage-body">Which assets deserve attention first.</div></div>
+      <div class="stage-card"><div class="stage-label">MIGRATE</div><div class="stage-title">Recommendation plan</div><div class="stage-body">What to change and why.</div></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-inventory_table = []
-for finding in inventory_rows:
-    inventory_table.append(
-        {
-            "Algorithm": finding.get("algorithm", "Unknown"),
-            "Category": finding.get("category", "Unknown"),
-            "Location": finding_location(finding),
-            "Detection": finding.get("detection_method", ""),
-            "Context": finding.get("context", ""),
-        }
-    )
+st.markdown(
+    "<div class='section-label'>Discover</div><div class='section-h2'>Crypto inventory</div><div class='section-lead'>Feature 01-owned fields only. No risk scores are duplicated here.</div>",
+    unsafe_allow_html=True,
+)
+
+inventory_table = [
+    {
+        "Algorithm": finding.get("algorithm", "Unknown"),
+        "Category": finding.get("category", "Unknown"),
+        "Location": finding_location(finding),
+        "Detection Method": finding.get("detection_method", ""),
+        "Context": finding.get("context", ""),
+    }
+    for finding in inventory_rows
+]
 
 if inventory_table:
-    st.dataframe(
-        pd.DataFrame(inventory_table),
-        use_container_width=True,
-        hide_index=True,
-    )
+    st.dataframe(pd.DataFrame(inventory_table), use_container_width=True, hide_index=True)
 else:
     st.info("No inventory findings available.")
 
-# ---------------------------------------------------------------------------
-# Risk Analysis
-# ---------------------------------------------------------------------------
-st.header("Risk Analysis")
+st.markdown(
+    "<div class='section-label'>Assess</div><div class='section-h2'>Risk landscape</div><div class='section-lead'>Feature 02 risk scores, severity, and explainability artifacts stay intact.</div>",
+    unsafe_allow_html=True,
+)
 
-risk_table = []
-for finding in top_risks(risk_rows, limit=max(10, len(risk_rows))):
-    risk_table.append(
+assess_left, assess_right = st.columns([1.1, 0.9])
+
+with assess_left:
+    distribution = pd.DataFrame(
         {
-            "Algorithm": finding.get("algorithm", "Unknown"),
-            "Location": finding_location(finding),
-            "Score": finding.get("risk_score", ""),
-            "Severity": severity_of(finding),
-            "Sensitivity": finding.get("sensitivity", ""),
-            "Lifetime": finding.get("lifetime", ""),
-            "Exposure": finding.get("exposure", ""),
+            "Severity": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+            "Count": [severity_counts["LOW"], severity_counts["MEDIUM"], severity_counts["HIGH"], severity_counts["CRITICAL"]],
         }
-    )
+    ).set_index("Severity")
+    st.bar_chart(distribution, y="Count", use_container_width=True)
+
+with assess_right:
+    top_risk_subset = top_risks(risk_rows, limit=4)
+    if top_risk_subset:
+        st.markdown("<div class='section-label'>Highest risk assets</div>", unsafe_allow_html=True)
+        for finding in top_risk_subset:
+            severity = severity_of(finding)
+            st.markdown(
+                f"""
+                <div class="detail-card">
+                  <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start;flex-wrap:wrap;">
+                    <div>
+                      <div class="recommendation-title">{escape(str(finding.get('algorithm', 'Unknown')))}</div>
+                      <div class="card-subtitle">{escape(finding_location(finding))}</div>
+                    </div>
+                    {_badge(severity, _tone_for_severity(severity))}
+                  </div>
+                  <div class="recommendation-grid">
+                    {_key_value('Risk score', _display_score(finding.get('risk_score')))}
+                    {_key_value('Quantum safe', 'Yes' if quantum_safe_of(finding) else 'No')}
+                  </div>
+                </div>
+                <div style="height:0.55rem"></div>
+                """,
+                unsafe_allow_html=True,
+            )
+    else:
+        st.info("No risk findings available.")
+
+risk_table = [
+    {
+        "Algorithm": finding.get("algorithm", "Unknown"),
+        "Location": finding_location(finding),
+        "Risk Score": finding.get("risk_score", ""),
+        "Severity": severity_of(finding),
+        "Sensitivity": finding.get("sensitivity", ""),
+        "Lifetime": finding.get("lifetime", ""),
+        "Exposure": finding.get("exposure", ""),
+    }
+    for finding in top_risks(risk_rows, limit=max(10, len(risk_rows)))
+]
 
 if risk_table:
-    st.dataframe(
-        pd.DataFrame(risk_table),
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    score_rows = [
-        {
-            "Asset": f"{f.get('algorithm', 'Unknown')} — {finding_location(f)}",
-            "Risk score": safe_float(f.get("risk_score"), 0),
-        }
-        for f in top_risks(risk_rows, limit=10)
-    ]
-    if score_rows:
-        st.subheader("Highest risk assets")
-        st.bar_chart(
-            pd.DataFrame(score_rows).set_index("Asset"),
-            y="Risk score",
-            horizontal=True,
-            use_container_width=True,
-        )
+    st.dataframe(pd.DataFrame(risk_table), use_container_width=True, hide_index=True)
+    with st.expander("Explainability details", expanded=False):
+        for finding in top_risks(risk_rows, limit=5):
+            explanation = finding.get("risk_explanation", {})
+            risk_factors = finding.get("risk_factors", {})
+            st.markdown(
+                f"""
+                <div class="detail-card">
+                  <div class="recommendation-title">{escape(str(finding.get('algorithm', 'Unknown')))}</div>
+                  <div class="card-subtitle">{escape(finding_location(finding))}</div>
+                  <div style="margin-top:0.6rem;">{_badge(severity_of(finding), _tone_for_severity(severity_of(finding)))}</div>
+                  <div style="margin-top:0.8rem;">{_key_value('Risk score', _display_score(finding.get('risk_score')))}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if isinstance(explanation, dict) and explanation:
+                st.caption(
+                    "Algorithm: " + str(explanation.get("algorithm", ""))
+                    + " | Sensitivity: " + str(explanation.get("sensitivity", ""))
+                    + " | Lifetime: " + str(explanation.get("lifetime", ""))
+                    + " | Exposure: " + str(explanation.get("exposure", ""))
+                )
+            if isinstance(risk_factors, dict) and risk_factors:
+                st.caption("Risk factors: " + ", ".join(f"{k}={v}" for k, v in risk_factors.items()))
 else:
     st.info("No risk findings available.")
 
-# ---------------------------------------------------------------------------
-# Migration Plan
-# ---------------------------------------------------------------------------
-st.header("Migration Plan")
+st.markdown(
+    "<div class='section-label'>Prioritize</div><div class='section-h2'>Migration priority</div><div class='section-lead'>Counts come directly from the Feature 03 plan and stay aligned with the source JSON.</div>",
+    unsafe_allow_html=True,
+)
 
-migration_table = []
-for finding in migration_rows:
-    migration_table.append(
-        {
-            "Priority": priority_of(finding),
-            "Algorithm": finding.get("algorithm", "Unknown"),
-            "Location": finding_location(finding),
-            "Role": role_of(finding),
-            "Target": target_of(finding),
-            "Confidence": confidence_of(finding),
-        }
-    )
+priority_cards = st.columns(4)
+for column, priority in zip(priority_cards, ["IMMEDIATE", "HIGH", "PLANNED", "LOW"]):
+    with column:
+        st.markdown(_summary_card(priority, str(priority_counts[priority]), "Migration plan priority bucket", accent=priority in {"IMMEDIATE", "HIGH"}), unsafe_allow_html=True)
+
+priority_df = pd.DataFrame(
+    {
+        "Priority": ["IMMEDIATE", "HIGH", "PLANNED", "LOW"],
+        "Count": [priority_counts["IMMEDIATE"], priority_counts["HIGH"], priority_counts["PLANNED"], priority_counts["LOW"]],
+    }
+).set_index("Priority")
+st.bar_chart(priority_df, y="Count", use_container_width=True)
+
+if top_migration:
+    st.markdown("<div class='section-label'>Top action</div><div class='section-h2'>Top migration recommendation</div>", unsafe_allow_html=True)
+    top_priority = priority_of(top_migration)
+    top_severity = severity_of(top_migration)
+    top_recommendation = top_migration.get("recommendation", {}) if isinstance(top_migration.get("recommendation"), dict) else {}
+    recommendation_cols = st.columns([1.25, 0.75])
+    with recommendation_cols[0]:
+        st.markdown(
+            f"""
+            <div class="recommendation-card accent">
+              <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start;flex-wrap:wrap;">
+                <div>
+                  <div class="recommendation-title">{escape(str(top_migration.get('algorithm', 'Unknown')))}</div>
+                  <div class="recommendation-subtitle">{escape(finding_location(top_migration))}</div>
+                </div>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;justify-content:flex-end;">
+                  {_badge(top_priority, _tone_for_priority(top_priority))}
+                  {_badge(top_severity, _tone_for_severity(top_severity))}
+                </div>
+              </div>
+              <div class="recommendation-grid">
+                {_key_value('Target', target_of(top_migration))}
+                {_key_value('Role', role_of(top_migration))}
+                {_key_value('Risk score', _display_score(top_migration.get('risk_score')))}
+                {_key_value('Confidence', confidence_of(top_migration))}
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with recommendation_cols[1]:
+        st.markdown(_summary_card("Recommendation type", str(top_recommendation.get("migration_type", "Unknown")), "Nested recommendation object", accent=True), unsafe_allow_html=True)
+        st.markdown(_summary_card("Role evidence", str(top_recommendation.get("role_evidence", "Not specified")), "Explainability from Feature 03"), unsafe_allow_html=True)
+
+migration_table = [
+    {
+        "Priority": priority_of(finding),
+        "Algorithm": finding.get("algorithm", "Unknown"),
+        "Location": finding_location(finding),
+        "Role": role_of(finding),
+        "Target": target_of(finding),
+        "Confidence": confidence_of(finding),
+    }
+    for finding in migration_rows
+]
 
 if migration_table:
-    st.dataframe(
-        pd.DataFrame(migration_table),
-        use_container_width=True,
-        hide_index=True,
-    )
+    st.dataframe(pd.DataFrame(migration_table), use_container_width=True, hide_index=True)
 
-    st.subheader("Recommendation details")
-    options = [
-        f"{i + 1}. {row['Algorithm']} — {row['Location']}"
-        for i, row in enumerate(migration_table)
-    ]
-    selected = st.selectbox("Select an asset", options)
+    st.markdown(
+        "<div class='section-label'>Migrate</div><div class='section-h2'>Recommendation detail panel</div><div class='section-lead'>Select an asset to inspect the nested Feature 03 recommendation fields.</div>",
+        unsafe_allow_html=True,
+    )
+    options = [f"{i + 1}. {row['Algorithm']} - {row['Location']}" for i, row in enumerate(migration_table)]
+    default_index = migration_rows.index(top_migration) if top_migration in migration_rows else 0
+    selected = st.selectbox("Select an asset", options, index=default_index)
     selected_index = options.index(selected)
     selected_finding = migration_rows[selected_index]
+    selected_recommendation = selected_finding.get("recommendation", {}) if isinstance(selected_finding.get("recommendation"), dict) else {}
 
-    st.write(
-        f"**Priority:** {priority_of(selected_finding)}  \\n"
-        f"**Role:** {role_of(selected_finding)}  \\n"
-        f"**Confidence:** {confidence_of(selected_finding)}"
-    )
+    detail_cols = st.columns([1.05, 0.95])
+    with detail_cols[0]:
+        st.markdown(
+            f"""
+            <div class="detail-card">
+              <div class="section-label">Selected recommendation</div>
+              <div class="recommendation-title">{escape(str(selected_finding.get('algorithm', 'Unknown')))}</div>
+              <div class="recommendation-subtitle">{escape(finding_location(selected_finding))}</div>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.8rem;">
+                {_badge(priority_of(selected_finding), _tone_for_priority(priority_of(selected_finding)))}
+                {_badge(confidence_of(selected_finding), 'info')}
+                {_badge(role_of(selected_finding), 'neutral')}
+              </div>
+              <div class="recommendation-grid">
+                {_key_value('Priority', priority_of(selected_finding))}
+                {_key_value('Role', role_of(selected_finding))}
+                {_key_value('Confidence', confidence_of(selected_finding))}
+                {_key_value('Target', target_of(selected_finding))}
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with detail_cols[1]:
+        st.markdown(_summary_card("Why this recommendation", str(selected_recommendation.get("rationale", rationale_of(selected_finding)) or "Not specified"), "Feature 03 explanation", accent=True), unsafe_allow_html=True)
+        actions = actions_of(selected_finding)
+        if actions:
+            actions_html = "<br/>".join(f"- {escape(action)}" for action in actions)
+            st.markdown(
+                f"""
+                <div class="detail-card">
+                  <div class="stat-label">Recommended actions</div>
+                  <div class="stat-note" style="line-height:1.55;">{actions_html}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-    st.markdown(f"**Target**  \\n{target_of(selected_finding)}")
-
-    rationale = rationale_of(selected_finding)
-    if rationale:
-        st.markdown(f"**Why this recommendation**  \\n{rationale}")
-
-    actions = actions_of(selected_finding)
-    if actions:
-        st.markdown("**Recommended actions**")
-        for action in actions:
-            st.markdown(f"- {action}")
-
+        with st.expander("Technical recommendation fields", expanded=False):
+            st.write(
+                {
+                    "migration_type": selected_recommendation.get("migration_type"),
+                    "priority": selected_recommendation.get("priority"),
+                    "confidence": selected_recommendation.get("confidence"),
+                    "role": selected_recommendation.get("role"),
+                    "role_evidence": selected_recommendation.get("role_evidence"),
+                }
+            )
 else:
     st.info("No migration recommendations available.")
 
-# ---------------------------------------------------------------------------
-# Roadmap
-# ---------------------------------------------------------------------------
-st.header("Migration Roadmap")
+st.markdown(
+    "<div class='section-label'>Roadmap</div><div class='section-h2'>Migration roadmap</div><div class='section-lead'>The roadmap keeps the project narrative readable for judges without inventing new phases.</div>",
+    unsafe_allow_html=True,
+)
 
 roadmap = migration.get("roadmap", {})
 phases = roadmap.get("phases", []) if isinstance(roadmap, dict) else []
+roadmap_lookup: dict[str, dict[str, object]] = {}
+for phase in phases:
+    if isinstance(phase, dict):
+        roadmap_lookup[str(phase.get("name", ""))] = phase
+
+roadmap_order = ["DISCOVER", "PREPARE", "TRANSITION", "RETIRE", "CONTINUOUS_AGILITY"]
+roadmap_labels = ["DISCOVER", "PREPARE", "TRANSITION", "RETIRE", "CONTINUOUS AGILITY"]
+roadmap_cards = st.columns(len(roadmap_order))
+for column, key, label in zip(roadmap_cards, roadmap_order, roadmap_labels):
+    phase = roadmap_lookup.get(key, {})
+    description = str(phase.get("description", "")) if isinstance(phase, dict) else ""
+    with column:
+        st.markdown(_summary_card(label, "", description or "Roadmap phase from Feature 03", accent=key in {"DISCOVER", "TRANSITION"}), unsafe_allow_html=True)
 
 if phases:
     for index, phase in enumerate(phases, start=1):
         if isinstance(phase, dict):
             name = phase.get("name", f"Phase {index}")
             description = phase.get("description", "")
-            with st.expander(f"Phase {index} — {name}", expanded=index == 1):
+            actions = phase.get("actions", [])
+            with st.expander(f"Phase {index} - {name}", expanded=index == 1):
                 if description:
                     st.write(description)
-                actions = phase.get("actions", [])
-                if isinstance(actions, list):
+                if isinstance(actions, list) and actions:
                     for action in actions:
                         st.markdown(f"- {action}")
         else:
             st.write(phase)
 else:
-    # Keep the dashboard useful for any older Feature 03 output that only
-    # exposes the roadmap concept but not structured phase objects.
     fallback = [
         ("DISCOVER", "Identify and validate high-risk crypto assets."),
         ("PREPARE", "Introduce crypto-agile interfaces and identify protocol dependencies."),
@@ -310,10 +734,15 @@ else:
         ("CONTINUOUS AGILITY", "Continue inventory and reassessment as standards and systems evolve."),
     ]
     for name, description in fallback:
-        st.markdown(f"**{name}** — {description}")
+        st.markdown(f"**{name}** - {description}")
 
-st.divider()
-st.caption(
-    "QuantumShield Feature 04 • Read-only visualization layer • "
-    "Discovery, risk assessment, and migration logic remain in Features 01–03."
+st.markdown(
+    """
+    <div class="footer-note">
+      <strong>QuantumShield</strong> - Post-Quantum Readiness Assessment<br/>
+      Migration recommendations are planning guidance based on detected context and risk factors. Validate protocol,
+      certificate, interoperability, and key-lifecycle requirements before production changes.
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
