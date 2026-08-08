@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scanner import CryptoScanner, build_inventory, save_inventory
 from risk.analyzer import analyze_inventory, load_inventory, write_risk_report
-
+from migration.planner import build_migration_plan, load_risk_report, write_migration_plan
 
 PQC_ALGORITHMS = {
     "ML-KEM",
@@ -23,13 +23,13 @@ PQC_ALGORITHMS = {
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="QuantumShield — cryptographic discovery and quantum risk assessment."
+        description="QuantumShield — cryptographic discovery, quantum risk assessment, and PQC migration planning."
     )
 
     parser.add_argument(
         "target",
         nargs="?",
-        help="Target project directory to scan. Not required when using --risk.",
+        help="Target project directory to scan. Not required with --risk or --recommend.",
     )
 
     parser.add_argument(
@@ -42,6 +42,12 @@ def parse_args() -> argparse.Namespace:
         "--risk",
         dest="risk_path",
         help="Analyze an existing Feature 01 inventory JSON instead of scanning source code.",
+    )
+
+    parser.add_argument(
+        "--recommend",
+        dest="recommend_path",
+        help="Generate a migration plan from an existing Feature 02 risk report JSON.",
     )
 
     return parser.parse_args()
@@ -215,14 +221,115 @@ def run_risk_analysis(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_recommendation(args: argparse.Namespace) -> int:
+    if not args.recommend_path:
+        print(
+            "Error: --recommend requires a risk report JSON path.",
+            file=sys.stderr,
+        )
+        return 2
+
+    risk_report_path = Path(args.recommend_path)
+
+    if not risk_report_path.exists() or not risk_report_path.is_file():
+        print(
+            f"Error: risk report file not found: {args.recommend_path}",
+            file=sys.stderr,
+        )
+        return 2
+
+    output_path = args.json_path or "output/migration_plan.json"
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        report = load_risk_report(risk_report_path)
+        plan = build_migration_plan(
+            report,
+            source=args.recommend_path,
+        )
+        write_migration_plan(plan, output_path)
+    except (OSError, ValueError, TypeError) as exc:
+        print(
+            f"Error generating migration plan: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    summary = plan["summary"]
+
+    print("QuantumShield — PQC Migration Recommendations")
+    print("─" * 56)
+    print(f"Risk report: {args.recommend_path}")
+    print()
+
+    print(f"Crypto assets:   {summary['total_findings']}")
+    print(f"Recommendations: {summary['recommendations_generated']}")
+    print()
+
+    print(f"IMMEDIATE: {summary['immediate']}")
+    print(f"HIGH:      {summary['high']}")
+    print(f"PLANNED:   {summary['planned']}")
+    print(f"LOW:       {summary['low']}")
+    print()
+
+    print("Top migration priorities")
+    print("─" * 56)
+
+    for finding in plan["findings"][:5]:
+        recommendation = finding["recommendation"]
+
+        print(
+            f"{recommendation['priority']:<10} "
+            f"{finding['risk_score']:>3}/100  "
+            f"{finding['algorithm']:<18} "
+            f"{finding['file']}:{finding['line']}"
+        )
+
+    if plan["findings"]:
+        top = plan["findings"][0]
+        recommendation = top["recommendation"]
+
+        print()
+        print("Highest-priority recommendation")
+        print("─" * 56)
+        print(f"Algorithm:        {top['algorithm']}")
+        print(f"Location:         {top['file']}:{top['line']}")
+        print(f"Risk score:       {top['risk_score']}/100")
+        print(f"Priority:         {recommendation['priority']}")
+        print(f"Role:             {recommendation['role']}")
+        print(f"Confidence:       {recommendation['confidence']}")
+        print()
+        print("Target:")
+        print(f"  {recommendation['target']}")
+        print()
+        print("Rationale:")
+        print(f"  {recommendation['rationale']}")
+        print()
+        print("Actions:")
+        for index, action in enumerate(recommendation["actions"], start=1):
+            print(f"  {index}. {action}")
+
+    print()
+    print(f"Migration plan: {output_path}")
+
+    return 0
+
+
 def main() -> int:
     args = parse_args()
 
-    # Feature 02 mode:
-    # Load an existing Feature 01 inventory.
-    #
-    # IMPORTANT:
-    # This path never calls CryptoScanner.
+    active_modes = sum(
+        bool(value)
+        for value in (args.risk_path, args.recommend_path)
+    )
+
+    if active_modes > 1:
+        print(
+            "Error: --risk and --recommend cannot be used together.",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.risk_path:
         if args.target:
             print(
@@ -233,6 +340,16 @@ def main() -> int:
 
         return run_risk_analysis(args)
 
+    if args.recommend_path:
+        if args.target:
+            print(
+                "Error: do not provide a target directory together with --recommend.",
+                file=sys.stderr,
+            )
+            return 2
+
+        return run_recommendation(args)
+
     # Feature 01 mode:
     # Scan the target project and optionally save inventory JSON.
     return run_scanner(args)
@@ -240,4 +357,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
