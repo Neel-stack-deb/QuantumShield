@@ -6,3 +6,4 @@ venv/
 output/*.json
 *.md
 output
+tests/
