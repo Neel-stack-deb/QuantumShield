@@ -31,7 +31,7 @@ class CryptoScanner:
         self.ignored_dirs = ignored_dirs or DEFAULT_IGNORED_DIRS
         self.max_file_size = max_file_size
 
-    # def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
+    def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
         root = Path(target).expanduser().resolve()
         if not root.exists():
             raise FileNotFoundError(f"Target does not exist: {target}")
@@ -75,7 +75,7 @@ class CryptoScanner:
 
         return files_scanned, findings
 
-    def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
+    # def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
         root = Path(target).expanduser().resolve()
 
         if not root.exists():
