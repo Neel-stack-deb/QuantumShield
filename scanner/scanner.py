@@ -31,7 +31,7 @@ class CryptoScanner:
         self.ignored_dirs = ignored_dirs or DEFAULT_IGNORED_DIRS
         self.max_file_size = max_file_size
 
-    def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
+    # def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
         root = Path(target).expanduser().resolve()
         if not root.exists():
             raise FileNotFoundError(f"Target does not exist: {target}")
@@ -69,6 +69,102 @@ class CryptoScanner:
                             "ast",
                         )
                     key = (finding.file, finding.line, finding.algorithm)
+                    if key not in seen:
+                        seen.add(key)
+                        findings.append(finding)
+
+        return files_scanned, findings
+
+    def scan(self, target: str | Path) -> tuple[int, list[Finding]]:
+        root = Path(target).expanduser().resolve()
+
+        if not root.exists():
+            raise FileNotFoundError(f"Target does not exist: {target}")
+
+        if not root.is_dir():
+            raise NotADirectoryError(f"Target is not a directory: {target}")
+
+        findings: list[Finding] = []
+        files_scanned = 0
+        seen: set[tuple[str, int, str]] = set()
+
+        for path in self._iter_files(root):
+            try:
+                if path.stat().st_size > self.max_file_size:
+                    continue
+
+                source = path.read_text(
+                    encoding="utf-8",
+                    errors="ignore",
+                )
+
+            except (OSError, UnicodeError):
+                continue
+
+            files_scanned += 1
+
+            relative = path.relative_to(root).as_posix()
+
+            # Keep the source split into lines so we can provide
+            # surrounding context to downstream risk analysis.
+            source_lines = source.splitlines()
+
+            ast_lines = (
+                detect_python_ast(source, relative)
+                if path.suffix.lower() == ".py"
+                else {}
+            )
+
+            for line_number, line in enumerate(source_lines, start=1):
+
+                line_findings = detect_line(
+                    line,
+                    line_number,
+                    relative,
+                    method="regex",
+                )
+
+                for finding in line_findings:
+
+                    # -------------------------------------------------
+                    # Build contextual source window.
+                    #
+                    # Include up to 4 lines before and 3 lines after
+                    # the detected crypto usage.
+                    # -------------------------------------------------
+                    start = max(0, line_number - 4)
+                    end = min(len(source_lines), line_number + 3)
+
+                    context = " ".join(
+                        source_lines[start:end]
+                    ).strip()
+
+                    detection_method = "regex"
+
+                    # AST is a higher-confidence signal when the same
+                    # algorithm is detected in a Python call.
+                    if finding.algorithm in ast_lines.get(
+                        line_number,
+                        set(),
+                    ):
+                        detection_method = "ast"
+
+                    # Reconstruct the Finding with the expanded context.
+                    finding = Finding(
+                        finding.algorithm,
+                        finding.category,
+                        finding.file,
+                        finding.line,
+                        context,
+                        detection_method,
+                    )
+
+                    key = (
+                        finding.file,
+                        finding.line,
+                        finding.algorithm,
+                    )
+
                     if key not in seen:
                         seen.add(key)
                         findings.append(finding)
